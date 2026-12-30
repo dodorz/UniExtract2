@@ -2,7 +2,7 @@
 #AutoIt3Wrapper_Icon=support\Icons\uniextract_exe.ico
 #AutoIt3Wrapper_Outfile=UniExtractUpdater_NoAdmin.exe
 #AutoIt3Wrapper_Res_Description=Update utility for Universal Extractor
-#AutoIt3Wrapper_Res_Fileversion=2.0.0.0
+#AutoIt3Wrapper_Res_Fileversion=2.1.0.0
 #AutoIt3Wrapper_Run_Au3Stripper=y
 #Au3Stripper_Parameters=/mo
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****

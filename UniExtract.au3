@@ -2,10 +2,10 @@
 #AutoIt3Wrapper_Icon=.\Support\Icons\uniextract_exe.ico
 #AutoIt3Wrapper_Outfile=.\UniExtract.exe
 #AutoIt3Wrapper_Res_Description=Universal Extractor
-#AutoIt3Wrapper_Res_Fileversion=2.0.0
+#AutoIt3Wrapper_Res_Fileversion=2.1.0
 #AutoIt3Wrapper_Res_LegalCopyright=GNU General Public License v2
-#AutoIt3Wrapper_Res_Field=Author|Jared Breland, Bioruebe
-#AutoIt3Wrapper_Res_Field=Homepage|https://bioruebe.com/dev/uniextract/
+#AutoIt3Wrapper_Res_Field=Author|Jared Breland, Bioruebe, dodo (fork)
+#AutoIt3Wrapper_Res_Field=Homepage|https://github.com/dodorz/UniExtract2/
 #AutoIt3Wrapper_Res_Field=Timestamp|%date%
 #AutoIt3Wrapper_Res_HiDpi=y
 #AutoIt3Wrapper_Run_AU3Check=n
@@ -17,8 +17,10 @@
 
 ; ----------------------------------------------------------------------------
 ;
-; Universal Extractor v2.0.0
-; Author:	Jared Breland <jbreland@legroom.net>, Version 2.0.0 by Bioruebe
+; Universal Extractor v2.1.0
+; Author:	Jared Breland <jbreland@legroom.net>, Version 2.1.0 by Bioruebe
+; Fork:		https://github.com/dodorz/UniExtract2 - maintained by dodo <perfectdodo@gmail.com>,
+;			forked from Bioruebe's Universal Extractor 2 (https://bioruebe.com/dev/uniextract)
 ; Homepage:	http://www.legroom.net/mysoft
 ; Language:	AutoIt v3.3.14.2
 ; License:	GNU General Public License v2 (http://www.gnu.org/copyleft/gpl.html)
@@ -66,20 +68,20 @@
 #include "Pie.au3"
 
 Const $name = "Universal Extractor"
-Const $sVersion = "2.0.0 RC 4"
-Const $sVersionId = "2R4"
+Const $sVersion = "2.1.0"
+Const $sVersionId = "2.1"
 Const $sCodename = "in memoriam"
 Const $title = $name & " " & $sVersion
 Const $sUrlWebsiteOriginal = "https://www.legroom.net/software/uniextract"
-Const $sUrlWebsite = "https://bioruebe.com/dev/uniextract"
-Const $sUrlGithub = "https://github.com/Bioruebe/UniExtract2"
+Const $sUrlWebsite = "https://github.com/dodorz/UniExtract2" ; fork: upstream project page was https://bioruebe.com/dev/uniextract
+Const $sUrlGithub = "https://github.com/dodorz/UniExtract2"
 Const $sUrlUpdateStable = "https://update.bioruebe.com/uniextract/data/"
 Const $sUrlUpdateNightly = "https://update.bioruebe.com/uniextract/nightly/"
 Const $sUrlGetUrl = "https://update.bioruebe.com/uniextract/geturl.php?q="
 Const $sUrlFeedback = "https://support.bioruebe.com/uniextract/upload.php"
 Const $sUrlStats = "https://stat.bioruebe.com/uniextract/stats.php?a="
 Const $sUrlPrivacyPolicy = "https://bioruebe.com/dev/uniextract/privacypolicy"
-Const $sUrlCommandLineHelp = "https://github.com/Bioruebe/UniExtract2/blob/master/docs/COMMAND-LINE.md"
+; fork: removed $sUrlCommandLineHelp - the upstream link to docs/COMMAND-LINE.md was a dead link (file never existed in the upstream repo)
 Const $bindir = @ScriptDir & "\bin\"
 Const $langdir = @ScriptDir & "\lang\"
 Const $defdir = @ScriptDir & "\def\"
@@ -8082,7 +8084,7 @@ EndFunc
 
 ; Create about GUI
 Func GUI_About()
-	Local Const $iWidth = 437, $iHeight = 285
+	Local Const $iWidth = 437, $iHeight = 329 ; fork: +44px to fit the fork info label
 	Cout("Creating about GUI")
 
 	Local $hGui = _GUICreate($title & ' "' & $sCodename & '"', $iWidth, $iHeight, -1, -1, -1, $exStyle, $guimain)
@@ -8090,7 +8092,11 @@ Func GUI_About()
 	Local $idLabel = GUICtrlCreateLabel($name, 16, 16, $iWidth - 32, 52, $SS_CENTER)
 	GUICtrlSetFont(-1, 25, 400, 0, $FONT_ARIAL)
 	GUICtrlCreateLabel(t('ABOUT_VERSION', CreateArray($sVersion, FileGetVersion($sUniExtract, "Timestamp"))), 16, 72, $iWidth - 32, 17, $SS_CENTER)
-	GUICtrlCreateLabel(t('ABOUT_INFO_LABEL', CreateArray("Jared Breland <jbreland@legroom.net>", "uniextract@bioruebe.com", "TrIDLib (C) 2008 - 2011 Marco Pontello" & @CRLF & "<http://mark0.net/code-tridlib-e.html>", "GNU GPLv2")), 16, 104, $iWidth - 32, $iHeight - 104 - 58, $SS_CENTER)
+	GUICtrlCreateLabel(t('ABOUT_INFO_LABEL', CreateArray("Jared Breland <jbreland@legroom.net>", "uniextract@bioruebe.com", "TrIDLib (C) 2008 - 2011 Marco Pontello" & @CRLF & "<http://mark0.net/code-tridlib-e.html>", "GNU GPLv2")), 16, 104, $iWidth - 32, $iHeight - 104 - 102, $SS_CENTER)
+	; Fork info (language-neutral, not part of the translation files)
+	GUICtrlCreateLabel("Fork maintained by dodo <perfectdodo@gmail.com> - https://github.com/dodorz" & @CRLF & _
+					   "Fork of Universal Extractor 2 by Bioruebe" & @CRLF & _
+					   "Upstream homepage: https://bioruebe.com/dev/uniextract", 16, $iHeight - 104, $iWidth - 32, 46, $SS_CENTER)
 	GUICtrlCreateLabel($sOptGuid, 5, $iHeight - 15, 275, 15)
 	GUICtrlSetFont(-1, 8, 800, 0, $FONT_ARIAL)
 	Local $sPath = $iconsdir & "Bioruebe" & ($bHighContrastMode? "White": "") & ".png"

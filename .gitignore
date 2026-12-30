@@ -1,0 +1,11 @@
+# Deployment artifacts (recreated by tools/update-helpers.ps1 -Base / shipped by the official updater)
+bin/
+/UniExtract.exe
+/UniExtractUpdater.exe
+/UniExtractUpdater_NoAdmin.exe
+/sqlite3.dll
+/sqlite3_x64.dll
+/helper_binaries_info.txt
+/docs/third-party/
+/support/Icons/cascading.jpg
+/support/Icons/simple.jpg
