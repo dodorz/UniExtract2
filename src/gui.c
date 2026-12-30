@@ -54,6 +54,9 @@ static HFONT g_hBoldFont = NULL;
 static HFONT g_hMonoFont = NULL;
 static HFONT g_hTitleFont = NULL;
 static HBRUSH g_hDarkBrush = NULL;
+static HBRUSH g_hWhiteBrush = NULL;
+static int g_lightBg = 0;
+static int g_themeInited = 0;
 static NOTIFYICONDATAW g_nid;
 static int g_trayCreated = 0;
 
@@ -89,6 +92,47 @@ static void ensureGuiMetrics(void) {
 
 static int S(int v) { return (int)((double)v * g_scale + 0.5); }
 
+static void ensureTheme(void) {
+    if (g_themeInited) return;
+    g_themeInited = 1;
+    int light = 1;
+    if (isWin10OrNewer()) {
+        DWORD v = 1;
+        if (regReadDword(HKEY_CURRENT_USER,
+                         L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                         L"AppsUseLightTheme", &v))
+            light = v != 0;
+    } else {
+        light = 0;
+    }
+    HIGHCONTRASTW hc;
+    memset(&hc, 0, sizeof(hc));
+    hc.cbSize = sizeof(hc);
+    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) &&
+        (hc.dwFlags & HCF_HIGHCONTRASTON))
+        light = 0;
+    g_lightBg = light;
+    if (!g_hWhiteBrush) g_hWhiteBrush = CreateSolidBrush(RGB(255, 255, 255));
+}
+
+static HBRUSH windowBgBrush(void) {
+    ensureTheme();
+    if (g_lightBg && g_hWhiteBrush) return g_hWhiteBrush;
+    return (HBRUSH)(COLOR_BTNFACE + 1);
+}
+
+static LRESULT handleStaticColor(HWND hw, WPARAM wp) {
+    (void)hw;
+    ensureTheme();
+    if (g_lightBg && g_hWhiteBrush) {
+        HDC hdc = (HDC)wp;
+        SetBkColor(hdc, RGB(255, 255, 255));
+        SetTextColor(hdc, RGB(0, 0, 0));
+        return (LRESULT)g_hWhiteBrush;
+    }
+    return (LRESULT)(HBRUSH)(COLOR_BTNFACE + 1);
+}
+
 static void destroyGuiFonts(void) {
     if (g_hFont) { DeleteObject(g_hFont); g_hFont = NULL; }
     if (g_hBoldFont) { DeleteObject(g_hBoldFont); g_hBoldFont = NULL; }
@@ -98,23 +142,39 @@ static void destroyGuiFonts(void) {
 
 static void ensureGuiFonts(void) {
     ensureGuiMetrics();
+    ensureTheme();
     if (g_hFont) return;
     int h9 = -MulDiv(9, g_dpi, 72);
-    int h8 = -MulDiv(8, g_dpi, 72);
     int h12 = -MulDiv(12, g_dpi, 72);
-    int h16 = -MulDiv(16, g_dpi, 72);
+    /* AutoIt's default GUI font is the system shell font: SimSun on CJK
+       Windows, MS Shell Dlg elsewhere. Match that so the main window looks
+       like the original AutoIt build. */
+    const WCHAR *face = L"MS Shell Dlg";
+    LANGID langId = GetSystemDefaultUILanguage();
+    if (PRIMARYLANGID(langId) == LANG_CHINESE) face = L"SimSun";
     g_hFont = CreateFontW(h9, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
-                          OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+                          OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
     g_hBoldFont = CreateFontW(h9, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
-                              OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+                              OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Arial");
     g_hMonoFont = CreateFontW(h9, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                               OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
     g_hTitleFont = CreateFontW(h12, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
-                               OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    (void)h8; (void)h16;
+                               OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
 }
 
 /* ---------------- helpers ---------------- */
+static int measureTextPhys(const WCHAR *text, HFONT font) {
+    if (!text) return 0;
+    HDC dc = GetDC(NULL);
+    if (!dc) return 0;
+    HGDIOBJ old = SelectObject(dc, font ? font : g_hFont);
+    SIZE sz = { 0, 0 };
+    GetTextExtentPoint32W(dc, text, (int)wcslen(text), &sz);
+    SelectObject(dc, old);
+    ReleaseDC(NULL, dc);
+    return sz.cx;
+}
+
 static HWND mkCtrl(const WCHAR *cls, const WCHAR *text, DWORD style, int x, int y, int w, int h, HWND parent, int id) {
     ensureGuiFonts();
     HWND hw = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), parent,
@@ -359,6 +419,7 @@ typedef struct {
 static LRESULT CALLBACK simpleDlgProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     SimpleDlg *d = (SimpleDlg *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
+    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE: {
         CREATESTRUCTW *cs = (CREATESTRUCTW *)lp;
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
@@ -412,7 +473,7 @@ static void showSimpleDlg(const WCHAR *title, const WCHAR *text, const WCHAR *ed
         wc.lpfnWndProc = simpleDlgProc;
         wc.hInstance = GetModuleHandleW(NULL);
         wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.hbrBackground = windowBgBrush();
         wc.lpszClassName = L"UniExtractSimpleDlg";
         RegisterClassW(&wc);
         reg = 1;
@@ -514,6 +575,7 @@ typedef struct {
 static LRESULT CALLBACK methodDlgProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     MethodDlg *d = (MethodDlg *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
+    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE:
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
         return TRUE;
@@ -585,7 +647,7 @@ static void registerMethodClass(void) {
     wc.lpfnWndProc = methodDlgProc;
     wc.hInstance = GetModuleHandleW(NULL);
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hbrBackground = windowBgBrush();
     wc.lpszClassName = L"UniExtractMethodDlg";
     RegisterClassW(&wc);
     reg = 1;
@@ -701,6 +763,7 @@ static HWND prefsCheck(PrefsCtx *p, HWND hw, const WCHAR *key, int checked, int 
 static LRESULT CALLBACK prefsProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     PrefsCtx *p = (PrefsCtx *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
+    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE:
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
         return TRUE;
@@ -804,7 +867,7 @@ void guiPrefs(void) {
         wc.lpfnWndProc = prefsProc;
         wc.hInstance = GetModuleHandleW(NULL);
         wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.hbrBackground = windowBgBrush();
         wc.lpszClassName = L"UniExtractPrefs";
         RegisterClassW(&wc);
         reg = 1;
@@ -874,6 +937,7 @@ typedef struct { int result; HWND remember; } WarnCtx;
 static LRESULT CALLBACK warnProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     WarnCtx *c = (WarnCtx *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
+    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE:
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
         return TRUE;
@@ -912,7 +976,7 @@ int guiWarnExecute(void) {
         wc.lpfnWndProc = warnProc;
         wc.hInstance = GetModuleHandleW(NULL);
         wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.hbrBackground = windowBgBrush();
         wc.lpszClassName = L"UniExtractWarn";
         RegisterClassW(&wc);
         reg = 1;
@@ -973,6 +1037,10 @@ void guiContextMenu(void) {
 /* ---------------- main window ---------------- */
 static int g_minTrackW = 0, g_minTrackH = 0;
 static HWND g_hTip = NULL;
+static int g_fileIsCombo = 0, g_dirIsCombo = 0;
+static int g_comboHLogical = 18;
+static int g_fileLabelW = 120, g_destLabelW = 90;
+static int g_extractRadioW = 45, g_lockW = 45;
 static void updateBatchMenu(HWND hw);
 static void layoutMain(HWND hw);
 
@@ -992,46 +1060,86 @@ static void recalcMinTrack(HWND hw) {
     g_minTrackH = rc.bottom - rc.top;
 }
 
+/* logical 96-dpi layout constants derived from the AutoIt CreateGUI() layout */
+#define ML_LEFT      10
+#define ML_TOP       8
+#define ML_LABEL_H   14
+#define ML_INPUT_W   290
+#define ML_BROWSE_W  25
+#define ML_BTN_W     79
+#define ML_BTN_H     20
+#define ML_BTN_Y     109
+#define ML_BTN_X_OK  30
+#define ML_BTN_X_CAN 128
+#define ML_BTN_X_BAT 223
+
 static void layoutMain(HWND hw) {
     RECT rc;
     GetClientRect(hw, &rc);
     int cw = rc.right, ch = rc.bottom;
-    int margin = S(12), top = S(10);
-    int labelH = S(15), inputH = S(20);
-    int btnW = S(25), btnH = S(20);
-    int fileLabelW = S(118), destLabelW = S(100);
-    int gap = S(4);
-    int inputW = cw - margin - btnW - gap - margin;
+    int left = S(ML_LEFT), top = S(ML_TOP);
+    int labelH = S(ML_LABEL_H);
+    int browseW = S(ML_BROWSE_W);
+    int comboH = S(g_comboHLogical);
+    int comboY = top + labelH + S(3);
+    int destY = comboY + comboH + S(14);
+    int dirY = destY + labelH + S(1);
+    int btnY = ch - S(7) - S(ML_BTN_H);
+
+    int browseX = cw - S(15) - browseW;
+    int inputW = browseX - S(4) - left;
     if (inputW < S(80)) inputW = S(80);
 
     /* Row 1: label + extract/scan radios */
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_LABEL), margin, top, fileLabelW, labelH, TRUE);
-    int rx = margin + fileLabelW + S(5);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_EXTRACT), rx, top - S(2), S(64), labelH + S(2), TRUE);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_SCAN), rx + S(68), top - S(2), S(64), labelH + S(2), TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_LABEL), left, top, S(g_fileLabelW), labelH, TRUE);
+    int rx = left + S(g_fileLabelW) + S(6);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_EXTRACT), rx, top, S(g_extractRadioW), labelH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_SCAN), rx + S(g_extractRadioW) + S(10), top, S(100), labelH, TRUE);
+
+    int ctrlH = g_fileIsCombo ? S(200) : comboH;
 
     /* Row 2: file input + browse */
-    int fileY = top + labelH + S(1);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_EDIT), margin, fileY, inputW, inputH, TRUE);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_BROWSE), cw - margin - btnW, fileY, btnW, btnH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_EDIT), left, comboY, inputW, ctrlH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_BROWSE), browseX, comboY, browseW, comboH, TRUE);
 
     /* Row 3: destination label + lock checkbox */
-    int destY = fileY + inputH + S(10);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_LABEL), margin, destY, destLabelW, labelH, TRUE);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_LOCK), margin + destLabelW + S(5), destY - S(2), S(50), labelH + S(2), TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_LABEL), left, destY, S(g_destLabelW), labelH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_LOCK), left + S(g_destLabelW) + S(6), destY - S(2), S(g_lockW), labelH, TRUE);
 
     /* Row 4: destination input + browse */
-    int dirY = destY + labelH + S(1);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), margin, dirY, inputW, inputH, TRUE);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_BROWSE), cw - margin - btnW, dirY, btnW, btnH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), left, dirY, inputW, ctrlH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_BROWSE), browseX, dirY, browseW, comboH, TRUE);
 
     /* Row 5: buttons */
-    int btnY = ch - S(10) - S(22);
-    int btnH2 = S(22), btnW2 = S(80);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_OK), margin + S(20), btnY, btnW2, btnH2, TRUE);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_CANCEL), margin + S(118), btnY, btnW2, btnH2, TRUE);
-    MoveWindow(GetDlgItem(hw, IDC_MAIN_BATCH), margin + S(212), btnY, btnW2, btnH2, TRUE);
+    int btnH = S(ML_BTN_H), btnW = S(ML_BTN_W);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_OK), S(ML_BTN_X_OK), btnY, btnW, btnH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_CANCEL), S(ML_BTN_X_CAN), btnY, btnW, btnH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_BATCH), S(ML_BTN_X_BAT), btnY, btnW, btnH, TRUE);
+}
 
+static void populateHistoryCombo(HWND combo, const WCHAR *section, const WCHAR *current) {
+    if (!combo) return;
+    SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    StrBuf h;
+    sbInit(&h);
+    readHist(section, &h);
+    if (h.len) {
+        WCHAR *copy = _wcsdup(sbStr(&h));
+        WCHAR *ctx = NULL;
+        WCHAR *tok = wcstok(copy, L"|", &ctx);
+        while (tok) {
+            SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)tok);
+            tok = wcstok(NULL, L"|", &ctx);
+        }
+        free(copy);
+    }
+    sbFree(&h);
+    if (current && current[0]) {
+        int idx = (int)SendMessageW(combo, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)current);
+        if (idx == CB_ERR) idx = (int)SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)current);
+        SendMessageW(combo, CB_SETCURSEL, (WPARAM)idx, 0);
+        SetWindowTextW(combo, current);
+    }
 }
 
 static void fillFromFile(const WCHAR *file) {
@@ -1209,13 +1317,9 @@ static void updateBatchMenu(HWND hw) {
     EnableMenuItem(menu, CMD_FILE_SHOWBATCH, MF_BYCOMMAND | enable);
     EnableMenuItem(menu, CMD_FILE_CLEARBATCH, MF_BYCOMMAND | enable);
     int logs = countLogs();
-    WCHAR label[128];
-    _snwprintf(label, COUNT_OF(label), L"%s", langGet1(L"MENU_FILE_LOG_LABEL", L""));
-    if (logs >= 0) {
-        WCHAR num[16];
-        _snwprintf(num, COUNT_OF(num), L"%d", logs);
-        _snwprintf(label, COUNT_OF(label), L"%s", langGet1(L"MENU_FILE_LOG_LABEL", num));
-    }
+    WCHAR num[16], label[128];
+    _snwprintf(num, COUNT_OF(num), L"%d", logs);
+    _snwprintf(label, COUNT_OF(label), L"%s", langGet1(L"MENU_FILE_LOG_LABEL", num));
     ModifyMenuW(menu, CMD_FILE_DELLOGS, MF_BYCOMMAND | MF_STRING | (logs > 0 ? MF_ENABLED : MF_GRAYED), CMD_FILE_DELLOGS, label);
     DrawMenuBar(hw);
 }
@@ -1236,28 +1340,80 @@ static void setCheckMenu(HWND hw, UINT id, int checked) {
     if (menu) CheckMenuItem(menu, id, MF_BYCOMMAND | (checked ? MF_CHECKED : MF_UNCHECKED));
 }
 
+static void mainSyncOutdirFromFile(HWND hw) {
+    if (IsDlgButtonChecked(hw, IDC_MAIN_LOCK) == BST_CHECKED) return;
+    WCHAR file[PATHBUF];
+    GetWindowTextW(GetDlgItem(hw, IDC_MAIN_FILE_EDIT), file, PATHBUF);
+    strTrim(file);
+    if (file[0] && pathExists(file) && !pathIsDirectory(file)) {
+        strCopy(g_app.file, PATHBUF, file);
+        filenameParse(file);
+        SetWindowTextW(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), g_app.initoutdir);
+    }
+}
+
 static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_CREATE: {
         ensureGuiFonts();
-        /* controls are positioned in layoutMain(); create them with placeholder coords */
-        mkCtrl(L"STATIC", langGet(L"MAIN_FILE_LABEL"), SS_LEFT, 12, 10, 118, 15, hw, IDC_MAIN_FILE_LABEL);
-        HWND ex = mkCtrl(L"BUTTON", langGet(L"TERM_EXTRACT"), BS_AUTORADIOBUTTON | WS_GROUP, 135, 8, 64, 17, hw, IDC_MAIN_EXTRACT);
-        HWND sc = mkCtrl(L"BUTTON", langGet(L"TERM_SCAN"), BS_AUTORADIOBUTTON, 203, 8, 64, 17, hw, IDC_MAIN_SCAN);
+        int fontH = MulDiv(9, g_dpi, 72);
+
+        /* dynamic widths matching AutoIt's auto-sized labels (logical units) */
+        g_fileLabelW = measureTextPhys(langGet(L"MAIN_FILE_LABEL"), g_hFont) + fontH / 2;
+        g_destLabelW = measureTextPhys(langGet(L"MAIN_DEST_DIR_LABEL"), g_hFont) + fontH / 2;
+        g_extractRadioW = measureTextPhys(langGet(L"TERM_EXTRACT"), g_hFont) + 15;
+        g_lockW = measureTextPhys(langGet(L"MAIN_DIRECTORY_LOCK"), g_hFont) + 19;
+
+        g_fileIsCombo = g_app.history;
+        g_dirIsCombo = g_app.history;
+        DWORD editStyle = g_fileIsCombo
+            ? (CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP)
+            : (ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP);
+        const WCHAR *editClass = g_fileIsCombo ? L"COMBOBOX" : L"EDIT";
+
+        /* create in tab order */
+        mkCtrl(L"STATIC", langGet(L"MAIN_FILE_LABEL"), SS_LEFT, ML_LEFT, ML_TOP,
+               g_fileLabelW, ML_LABEL_H, hw, IDC_MAIN_FILE_LABEL);
+        int rx = ML_LEFT + g_fileLabelW + 5;
+        HWND ex = mkCtrl(L"BUTTON", langGet(L"TERM_EXTRACT"), BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
+                         rx, ML_TOP, g_extractRadioW, ML_LABEL_H, hw, IDC_MAIN_EXTRACT);
+        HWND sc = mkCtrl(L"BUTTON", langGet(L"TERM_SCAN"), BS_AUTORADIOBUTTON | WS_TABSTOP,
+                         rx + g_extractRadioW + 10, ML_TOP, 100, ML_LABEL_H, hw, IDC_MAIN_SCAN);
         SendMessageW(g_app.extract ? ex : sc, BM_SETCHECK, BST_CHECKED, 0);
 
-        mkCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 12, 26, 290, 20, hw, IDC_MAIN_FILE_EDIT);
-        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON, 306, 26, 25, 20, hw, IDC_MAIN_FILE_BROWSE);
+        HWND fileEdit = mkCtrl(editClass, L"", editStyle, ML_LEFT, ML_TOP + ML_LABEL_H + 3,
+                               ML_INPUT_W, g_fileIsCombo ? 200 : ML_LABEL_H, hw, IDC_MAIN_FILE_EDIT);
+        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON | WS_TABSTOP, ML_LEFT + ML_INPUT_W + 4, ML_TOP + ML_LABEL_H + 3,
+               ML_BROWSE_W, ML_LABEL_H, hw, IDC_MAIN_FILE_BROWSE);
 
-        mkCtrl(L"STATIC", langGet(L"MAIN_DEST_DIR_LABEL"), SS_LEFT, 12, 56, 100, 15, hw, IDC_MAIN_DIR_LABEL);
-        HWND lock = mkCtrl(L"BUTTON", langGet(L"MAIN_DIRECTORY_LOCK"), BS_AUTOCHECKBOX, 117, 54, 50, 17, hw, IDC_MAIN_LOCK);
+        mkCtrl(L"STATIC", langGet(L"MAIN_DEST_DIR_LABEL"), SS_LEFT, ML_LEFT, 58,
+               g_destLabelW, ML_LABEL_H, hw, IDC_MAIN_DIR_LABEL);
+        HWND lock = mkCtrl(L"BUTTON", langGet(L"MAIN_DIRECTORY_LOCK"), BS_AUTOCHECKBOX | WS_TABSTOP,
+                           ML_LEFT + g_destLabelW + 5, 56, g_lockW, ML_LABEL_H, hw, IDC_MAIN_LOCK);
         if (g_app.bOptLockOutputDirectory) SendMessageW(lock, BM_SETCHECK, BST_CHECKED, 0);
-        mkCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 12, 72, 290, 20, hw, IDC_MAIN_DIR_EDIT);
-        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON, 306, 72, 25, 20, hw, IDC_MAIN_DIR_BROWSE);
+        HWND dirEdit = mkCtrl(editClass, L"", editStyle, ML_LEFT, 73,
+                              ML_INPUT_W, g_fileIsCombo ? 200 : ML_LABEL_H, hw, IDC_MAIN_DIR_EDIT);
+        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON | WS_TABSTOP, ML_LEFT + ML_INPUT_W + 4, 73,
+               ML_BROWSE_W, ML_LABEL_H, hw, IDC_MAIN_DIR_BROWSE);
 
-        mkCtrl(L"BUTTON", langGet(L"OK_BUT"), BS_DEFPUSHBUTTON, 32, 104, 80, 22, hw, IDC_MAIN_OK);
-        mkCtrl(L"BUTTON", langGet(L"CANCEL_BUT"), BS_PUSHBUTTON, 130, 104, 80, 22, hw, IDC_MAIN_CANCEL);
-        mkCtrl(L"BUTTON", langGet(L"BATCH_BUT"), BS_PUSHBUTTON, 224, 104, 80, 22, hw, IDC_MAIN_BATCH);
+        mkCtrl(L"BUTTON", langGet(L"OK_BUT"), BS_DEFPUSHBUTTON | WS_TABSTOP, ML_BTN_X_OK, ML_BTN_Y,
+               ML_BTN_W, ML_BTN_H, hw, IDC_MAIN_OK);
+        mkCtrl(L"BUTTON", langGet(L"CANCEL_BUT"), BS_PUSHBUTTON | WS_TABSTOP, ML_BTN_X_CAN, ML_BTN_Y,
+               ML_BTN_W, ML_BTN_H, hw, IDC_MAIN_CANCEL);
+        mkCtrl(L"BUTTON", langGet(L"BATCH_BUT"), BS_PUSHBUTTON | WS_TABSTOP, ML_BTN_X_BAT, ML_BTN_Y,
+               ML_BTN_W, ML_BTN_H, hw, IDC_MAIN_BATCH);
+
+        /* actual visible height of the combo box / edit control */
+        if (g_fileIsCombo) {
+            RECT cr;
+            if (GetWindowRect(fileEdit, &cr) && g_scale > 0.0)
+                g_comboHLogical = (int)((double)(cr.bottom - cr.top) / g_scale + 0.5);
+            else
+                g_comboHLogical = 18;
+        } else {
+            g_comboHLogical = ML_LABEL_H;
+        }
 
         /* tooltip for lock checkbox */
         g_hTip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
@@ -1269,7 +1425,7 @@ static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
             ti.cbSize = sizeof(ti);
             ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
             ti.hwnd = hw;
-            ti.uId = (UINT_PTR)GetDlgItem(hw, IDC_MAIN_LOCK);
+            ti.uId = (UINT_PTR)lock;
             static WCHAR tipText[512];
             strCopy(tipText, COUNT_OF(tipText), langGet(L"MAIN_DIRECTORY_LOCK_TOOLTIP"));
             ti.lpszText = tipText;
@@ -1327,6 +1483,10 @@ static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
         setCheckMenu(hw, CMD_FILE_TOPMOST, g_app.iTopmost != 0);
         setCheckMenu(hw, CMD_EDIT_SILENT, g_app.silentmode);
 
+        /* history combos */
+        if (g_fileIsCombo) populateHistoryCombo(fileEdit, HISTORY_FILE, g_app.file[0] ? g_app.file : NULL);
+        if (g_dirIsCombo) populateHistoryCombo(dirEdit, HISTORY_DIR, NULL);
+
         DragAcceptFiles(hw, TRUE);
         layoutMain(hw);
         updateBatchMenu(hw);
@@ -1363,18 +1523,11 @@ static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMMAND: {
         UINT id = LOWORD(wp);
         UINT code = HIWORD(wp);
-        if (id == IDC_MAIN_FILE_EDIT && code == EN_CHANGE) {
-            if (IsDlgButtonChecked(hw, IDC_MAIN_LOCK) != BST_CHECKED) {
-                WCHAR file[PATHBUF];
-                GetWindowTextW(GetDlgItem(hw, IDC_MAIN_FILE_EDIT), file, PATHBUF);
-                if (file[0] && pathExists(file) && !pathIsDirectory(file)) {
-                    strCopy(g_app.file, PATHBUF, file);
-                    filenameParse(file);
-                    SetWindowTextW(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), g_app.initoutdir);
-                }
-            }
+        if (id == IDC_MAIN_FILE_EDIT && (code == EN_CHANGE || code == CBN_EDITCHANGE || code == CBN_SELCHANGE)) {
+            mainSyncOutdirFromFile(hw);
             return 0;
         }
+        if (id == IDC_MAIN_DIR_EDIT && (code == CBN_EDITCHANGE || code == CBN_SELCHANGE)) return 0;
         switch (id) {
         case IDC_MAIN_EXTRACT:
         case IDC_MAIN_SCAN:
@@ -1506,7 +1659,7 @@ int createMainGui(void) {
     wc.hInstance = GetModuleHandleW(NULL);
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
     wc.hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(101));
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hbrBackground = windowBgBrush();
     wc.lpszClassName = L"UniExtractMain";
     if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 0;
 
@@ -1514,7 +1667,7 @@ int createMainGui(void) {
 
     /* base client size from AutoIt CreateGUI: 344 x 136, scaled for DPI */
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME;
-    DWORD exStyle = WS_EX_ACCEPTFILES | (g_app.iTopmost ? WS_EX_TOPMOST : 0);
+    DWORD exStyle = WS_EX_ACCEPTFILES | WS_EX_WINDOWEDGE | (g_app.iTopmost ? WS_EX_TOPMOST : 0);
     int clientW = S(344), clientH = S(136);
     RECT rc = { 0, 0, clientW, clientH };
     AdjustWindowRectEx(&rc, style, TRUE, exStyle);
@@ -1544,28 +1697,12 @@ int createMainGui(void) {
             filenameParse(g_app.file);
             SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_DIR_EDIT), g_app.initoutdir);
         }
-    } else if (g_app.history) {
-        StrBuf hist;
-        sbInit(&hist);
-        readHist(HISTORY_FILE, &hist);
-        if (hist.len) {
-            WCHAR *sep = wcschr(hist.buf, L'|');
-            if (sep) *sep = 0;
-            SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_FILE_EDIT), sbStr(&hist));
-        }
-        sbFree(&hist);
-        sbInit(&hist);
-        readHist(HISTORY_DIR, &hist);
-        if (hist.len) {
-            WCHAR *sep = wcschr(hist.buf, L'|');
-            if (sep) *sep = 0;
-            SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_DIR_EDIT), sbStr(&hist));
-        }
-        sbFree(&hist);
     }
 
     ShowWindow(g_hMain, SW_SHOW);
     UpdateWindow(g_hMain);
+    if (g_app.file[0]) SetFocus(GetDlgItem(g_hMain, IDC_MAIN_DIR_EDIT));
+    else SetFocus(GetDlgItem(g_hMain, IDC_MAIN_FILE_EDIT));
     return 1;
 }
 
