@@ -9,12 +9,37 @@
 #define IDC_MAIN_LOCK        1005
 #define IDC_MAIN_EXTRACT     1006
 #define IDC_MAIN_SCAN        1007
-#define IDC_MAIN_SILENT      1008
-#define IDC_MAIN_KEEPOPEN    1009
-#define IDC_MAIN_TOPMOST     1010
 #define IDC_MAIN_OK          1011
 #define IDC_MAIN_BATCH       1012
-#define IDC_MAIN_EXIT        1013
+#define IDC_MAIN_CANCEL      1013
+#define IDC_MAIN_FILE_LABEL  1014
+#define IDC_MAIN_DIR_LABEL   1015
+
+/* menu command IDs */
+#define CMD_FILE_OPEN        4101
+#define CMD_FILE_KEEPOPEN    4102
+#define CMD_FILE_TOPMOST     4103
+#define CMD_FILE_SHOWBATCH   4104
+#define CMD_FILE_CLEARBATCH  4105
+#define CMD_FILE_OPENLOG     4106
+#define CMD_FILE_OPENLOGDIR  4107
+#define CMD_FILE_DELLOGS     4108
+#define CMD_FILE_QUIT        4109
+#define CMD_EDIT_SILENT      4201
+#define CMD_EDIT_PASSWORDS   4202
+#define CMD_EDIT_CONTEXT     4203
+#define CMD_EDIT_PREFS       4204
+#define CMD_HELP_UPDATE      4301
+#define CMD_HELP_FEEDBACK    4302
+#define CMD_HELP_PLUGINS     4303
+#define CMD_HELP_FIRSTSTART  4304
+#define CMD_HELP_WEB1        4305
+#define CMD_HELP_WEB2        4306
+#define CMD_HELP_GITHUB      4307
+#define CMD_HELP_STATS       4308
+#define CMD_HELP_PROGDIR     4309
+#define CMD_HELP_CONFIG      4310
+#define CMD_HELP_ABOUT       4311
 
 #define WM_TRAYICON (WM_APP + 1)
 #define TRAY_UID 1
@@ -25,15 +50,74 @@ static HWND g_hTrayFile = NULL;
 static HWND g_hTrayStatus = NULL;
 static HWND g_hTrayExt = NULL;
 static HFONT g_hFont = NULL;
+static HFONT g_hBoldFont = NULL;
 static HFONT g_hMonoFont = NULL;
+static HFONT g_hTitleFont = NULL;
 static HBRUSH g_hDarkBrush = NULL;
 static NOTIFYICONDATAW g_nid;
 static int g_trayCreated = 0;
-static WNDPROC g_mainProcOld = NULL;
+
+/* DPI metrics (manifest declares PerMonitorV2 awareness) */
+static int g_dpi = 96;
+static double g_scale = 1.0;
+static int g_dpiInited = 0;
+
+typedef UINT (WINAPI *GetDpiForSystemFn)(void);
+typedef BOOL (WINAPI *GetDpiForWindowFn)(HWND);
+typedef BOOL (WINAPI *AdjustWindowRectExForDpiFn)(LPRECT, DWORD, BOOL, DWORD, UINT);
+
+typedef struct { int cx; int cy; } DpiVec;
+
+static void ensureGuiMetrics(void) {
+    if (g_dpiInited) return;
+    g_dpiInited = 1;
+    HDC hdc = GetDC(NULL);
+    int dpi = 0;
+    if (hdc) { dpi = GetDeviceCaps(hdc, LOGPIXELSX); ReleaseDC(NULL, hdc); }
+    if (dpi < 96) dpi = 96;
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (user32) {
+        GetDpiForSystemFn fn = (GetDpiForSystemFn)(void *)GetProcAddress(user32, "GetDpiForSystem");
+        if (fn) {
+            UINT sdpi = fn();
+            if (sdpi >= 96) dpi = (int)sdpi;
+        }
+    }
+    g_dpi = dpi;
+    g_scale = (double)dpi / 96.0;
+}
+
+static int S(int v) { return (int)((double)v * g_scale + 0.5); }
+
+static void destroyGuiFonts(void) {
+    if (g_hFont) { DeleteObject(g_hFont); g_hFont = NULL; }
+    if (g_hBoldFont) { DeleteObject(g_hBoldFont); g_hBoldFont = NULL; }
+    if (g_hMonoFont) { DeleteObject(g_hMonoFont); g_hMonoFont = NULL; }
+    if (g_hTitleFont) { DeleteObject(g_hTitleFont); g_hTitleFont = NULL; }
+}
+
+static void ensureGuiFonts(void) {
+    ensureGuiMetrics();
+    if (g_hFont) return;
+    int h9 = -MulDiv(9, g_dpi, 72);
+    int h8 = -MulDiv(8, g_dpi, 72);
+    int h12 = -MulDiv(12, g_dpi, 72);
+    int h16 = -MulDiv(16, g_dpi, 72);
+    g_hFont = CreateFontW(h9, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                          OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    g_hBoldFont = CreateFontW(h9, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+                              OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    g_hMonoFont = CreateFontW(h9, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                              OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+    g_hTitleFont = CreateFontW(h12, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+                               OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    (void)h8; (void)h16;
+}
 
 /* ---------------- helpers ---------------- */
 static HWND mkCtrl(const WCHAR *cls, const WCHAR *text, DWORD style, int x, int y, int w, int h, HWND parent, int id) {
-    HWND hw = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, parent,
+    ensureGuiFonts();
+    HWND hw = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), parent,
                               (HMENU)(INT_PTR)id, GetModuleHandleW(NULL), NULL);
     if (hw && g_hFont) SendMessageW(hw, WM_SETFONT, (WPARAM)g_hFont, TRUE);
     return hw;
@@ -102,13 +186,13 @@ void showTrayMessageBox(const WCHAR *message) {
         }
     }
     ensureTrayBoxClass();
+    ensureGuiFonts();
     if (!g_hDarkBrush) g_hDarkBrush = CreateSolidBrush(RGB(45, 45, 45));
-    if (!g_hFont) g_hFont = CreateFontW(-12, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
 
     RECT wa;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    int w = 225, h = 100;
-    int x = wa.right - w - 15, y = wa.bottom - h - 15;
+    int w = S(225), h = S(100);
+    int x = wa.right - w - S(15), y = wa.bottom - h - S(15);
 
     g_hTrayBox = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"UniExtractTrayBox", APP_NAME,
                                  WS_POPUP, x, y, w, h, NULL, NULL, GetModuleHandleW(NULL), NULL);
@@ -122,16 +206,16 @@ void showTrayMessageBox(const WCHAR *message) {
     strCopy(msg, COUNT_OF(msg), message ? message : L"");
     if (wcslen(msg) > 56) { msg[56] = 0; strCat(msg, COUNT_OF(msg), L" [...]"); }
 
-    g_hTrayFile = CreateWindowExW(0, L"STATIC", fname, WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 15, 12, 200, 16,
+    g_hTrayFile = CreateWindowExW(0, L"STATIC", fname, WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, S(15), S(12), S(200), S(16),
                                   g_hTrayBox, NULL, GetModuleHandleW(NULL), NULL);
-    g_hTrayStatus = CreateWindowExW(0, L"STATIC", msg, WS_CHILD | WS_VISIBLE, 15, 34, 200, 30,
+    g_hTrayStatus = CreateWindowExW(0, L"STATIC", msg, WS_CHILD | WS_VISIBLE, S(15), S(34), S(200), S(30),
                                     g_hTrayBox, NULL, GetModuleHandleW(NULL), NULL);
-    g_hTrayExt = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER, 15, 70, 200, 20,
+    g_hTrayExt = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER, S(15), S(70), S(200), S(20),
                                  g_hTrayBox, NULL, GetModuleHandleW(NULL), NULL);
-    if (g_hFont) {
-        SendMessageW(g_hTrayFile, WM_SETFONT, (WPARAM)g_hFont, TRUE);
-        SendMessageW(g_hTrayStatus, WM_SETFONT, (WPARAM)g_hFont, TRUE);
-        SendMessageW(g_hTrayExt, WM_SETFONT, (WPARAM)g_hFont, TRUE);
+    if (g_hBoldFont) {
+        SendMessageW(g_hTrayFile, WM_SETFONT, (WPARAM)g_hBoldFont, TRUE);
+        SendMessageW(g_hTrayStatus, WM_SETFONT, (WPARAM)g_hBoldFont, TRUE);
+        SendMessageW(g_hTrayExt, WM_SETFONT, (WPARAM)g_hBoldFont, TRUE);
     }
     ShowWindow(g_hTrayBox, SW_SHOWNOACTIVATE);
 }
@@ -342,8 +426,9 @@ static void showSimpleDlg(const WCHAR *title, const WCHAR *text, const WCHAR *ed
     d.showFeedback = showFeedback;
     d.width = 460;
     d.height = hasEdit ? (showFeedback ? 320 : 300) : (showFeedback ? 210 : 170);
+    ensureGuiFonts();
     HWND hw = CreateWindowExW(WS_EX_DLGMODALFRAME, L"UniExtractSimpleDlg", title, WS_POPUP | WS_CAPTION | WS_SYSMENU,
-                              0, 0, d.width, d.height, g_hMain, NULL, GetModuleHandleW(NULL), &d);
+                              0, 0, S(d.width), S(d.height), g_hMain, NULL, GetModuleHandleW(NULL), &d);
     centerWindow(hw, g_hMain);
     modalLoop(hw, g_hMain);
 }
@@ -376,26 +461,25 @@ void guiShowErrorWithFeedback(const WCHAR *titleKey, const WCHAR *text) {
 
 void guiShowCommandLineHelp(void) {
     if (g_app.silentmode) return;
-    static const WCHAR *help =
-        L"Universal Extractor " APP_VERSION L"\r\n\r\n"
-        L"Usage:\r\n"
-        L"  UniExtract.exe [file] [outdir|/sub|/last] [/type=extractor] [options]\r\n\r\n"
-        L"Options:\r\n"
-        L"  /scan        Scan file only, do not extract\r\n"
-        L"  /silent      Do not show any prompts\r\n"
-        L"  /nolog       Do not create a log file\r\n"
-        L"  /batch       Add file to batch queue\r\n"
-        L"  /batchclear  Clear batch queue\r\n"
-        L"  /sub         Extract to <filename> subdirectory\r\n"
-        L"  /last        Extract to last used destination directory\r\n"
-        L"  /type=...    Force extractor (e.g. /type=7z, /type=inno)\r\n"
-        L"  /close       Close running instance\r\n"
-        L"  /update      Check for updates\r\n"
-        L"  /updatehelper Update helper binaries\r\n"
-        L"  /plugins     Open plugin manager\r\n"
-        L"  /uninstall   Uninstall\r\n"
-        L"  /help        Show this help\r\n";
-    showSimpleDlg(APP_NAME L" - Command Line Help", help, NULL, 0, 0);
+    StrBuf sb;
+    sbInit(&sb);
+    sbAppendFmt(&sb, L"%s\r\n\r\n", langGet1(L"HELP_TITLE", APP_NAME));
+    sbAppendFmt(&sb, L"%s\r\n", langGet(L"HELP_USAGE_TITLE"));
+    sbAppendFmt(&sb, L"  %s\r\n\r\n", langGet1(L"HELP_USAGE", APP_NAME));
+    sbAppendFmt(&sb, L"%s\r\n", langGet(L"HELP_ARGUMENTS"));
+    sbAppendFmt(&sb, L"%s\r\n", langGet(L"HELP_FILENAME"));
+    sbAppendFmt(&sb, L"%s\r\n", langGet1(L"HELP_SCAN", L"/scan"));
+    sbAppendFmt(&sb, L"%s\r\n", langGet(L"HELP_DESTINATION"));
+    sbAppendFmt(&sb, L"%s\r\n", langGet1(L"HELP_SILENT", L"/silent"));
+    sbAppendFmt(&sb, L"%s\r\n", langGet1(L"HELP_BATCH", L"/batch"));
+    sbAppendFmt(&sb, L"%s\r\n", langGet1(L"HELP_TYPE", L"/type"));
+    sbAppendFmt(&sb, L"%s%s\r\n", langGet1(L"HELP_SUB", L"/sub"), langGet1(L"HELP_LAST", L"/last"));
+    sbAppendFmt(&sb, L"%s\r\n", langGet1(L"HELP_NOARGS", APP_NAME));
+    sbAppendFmt(&sb, L"%s\r\n", langGet(L"HELP_EXAMPLE_TITLE"));
+    sbAppendFmt(&sb, L"  %s\r\n", langGet1(L"HELP_EXAMPLE", APP_NAME));
+    sbAppendFmt(&sb, L"%s\r\n", langGet(L"HELP_MORE"));
+    showSimpleDlg(APP_NAME L" - " L"Command Line Help", sbStr(&sb), NULL, 0, 0);
+    sbFree(&sb);
 }
 
 void guiShowAbout(void) {
@@ -423,6 +507,8 @@ typedef struct {
     int resultIndex;
     WCHAR resultText[512];
     int hasResultText;
+    int width;
+    int height;
 } MethodDlg;
 
 static LRESULT CALLBACK methodDlgProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
@@ -433,9 +519,7 @@ static LRESULT CALLBACK methodDlgProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
         return TRUE;
     case WM_CREATE: {
         d = (MethodDlg *)GetWindowLongPtrW(hw, GWLP_USERDATA);
-        RECT rc;
-        GetClientRect(hw, &rc);
-        int w = rc.right, h = rc.bottom;
+        int w = d->width, h = d->height;
         if (d->listMode) {
             mkCtrl(L"STATIC", d->text, SS_CENTER | SS_NOPREFIX, 10, 8, w - 20, 130, hw, 0);
             d->list = mkCtrl(L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT, 24, 144, w - 48, h - 190, hw, 100);
@@ -532,9 +616,11 @@ int guiMethodSelect(const WCHAR *title, const WCHAR *const *options, int count, 
     d.count = count;
     d.listMode = 0;
 
-    int w = 340, h = 140 + count * 24 + 40;
+    ensureGuiFonts();
+    d.width = 340;
+    d.height = 140 + count * 24 + 40;
     HWND hw = CreateWindowExW(WS_EX_DLGMODALFRAME, L"UniExtractMethodDlg", title, WS_POPUP | WS_CAPTION | WS_SYSMENU,
-                              0, 0, w, h, g_hMain, NULL, GetModuleHandleW(NULL), &d);
+                              0, 0, S(d.width), S(d.height), g_hMain, NULL, GetModuleHandleW(NULL), &d);
     centerWindow(hw, g_hMain);
     modalLoop(hw, g_hMain);
     free((void *)d.header);
@@ -576,8 +662,11 @@ const WCHAR *guiMethodSelectList(const WCHAR *title, const WCHAR *const *entries
     d.listMode = 1;
     d.standard = standard;
 
+    ensureGuiFonts();
+    d.width = 274;
+    d.height = 460;
     HWND hw = CreateWindowExW(WS_EX_DLGMODALFRAME, L"UniExtractMethodDlg", title, WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_SIZEBOX,
-                              0, 0, 274, 460, g_hMain, NULL, GetModuleHandleW(NULL), &d);
+                              0, 0, S(d.width), S(d.height), g_hMain, NULL, GetModuleHandleW(NULL), &d);
     centerWindow(hw, g_hMain);
     modalLoop(hw, g_hMain);
     free((void *)d.text);
@@ -593,12 +682,21 @@ const WCHAR *guiMethodSelectList(const WCHAR *title, const WCHAR *const *entries
 typedef struct {
     HWND hwnd;
     HWND langCombo;
-    HWND history, appendext, logOpt, freeSpace, warnExec, extractVideo, rememberPos, nightly;
-    HWND delKeep, delAsk, delDelete, cleanKeep, cleanDelete, cleanAsk, cleanMove;
+    HWND history, appendext, checkUnicode, logOpt, freeSpace, warnExec, extractVideo, rememberPos, nightly;
+    HWND hideTray, hideStatus, hideStatusFull, openFolder;
+    HWND delKeep, delAsk, delDelete, deleteAdditional;
     HWND interval;
     WCHAR **langs;
     int langCount;
+    int width, height;
 } PrefsCtx;
+
+static HWND prefsCheck(PrefsCtx *p, HWND hw, const WCHAR *key, int checked, int *y) {
+    HWND c = mkCtrl(L"BUTTON", langGet(key), BS_AUTOCHECKBOX, 16, *y, 420, 20, hw, 0);
+    if (checked) SendMessageW(c, BM_SETCHECK, BST_CHECKED, 0);
+    *y += 24;
+    return c;
+}
 
 static LRESULT CALLBACK prefsProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     PrefsCtx *p = (PrefsCtx *)GetWindowLongPtrW(hw, GWLP_USERDATA);
@@ -609,50 +707,50 @@ static LRESULT CALLBACK prefsProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CREATE: {
         p = (PrefsCtx *)GetWindowLongPtrW(hw, GWLP_USERDATA);
         int y = 16;
-        mkCtrl(L"STATIC", langGet(L"PREFS_LANG_LABEL"), SS_LEFT, 14, y + 3, 110, 18, hw, 0);
-        p->langCombo = mkCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 130, y, 200, 200, hw, 100);
+        mkCtrl(L"STATIC", langGet(L"PREFS_UNIEXTRACT_OPTS_LABEL"), SS_LEFT, 16, y, 300, 18, hw, 0);
+        y += 26;
+        mkCtrl(L"STATIC", langGet(L"PREFS_LANG_LABEL"), SS_LEFT, 16, y + 3, 110, 18, hw, 0);
+        p->langCombo = mkCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 132, y, 220, 240, hw, 100);
         for (int i = 0; i < p->langCount; ++i) SendMessageW(p->langCombo, CB_ADDSTRING, 0, (LPARAM)p->langs[i]);
         SendMessageW(p->langCombo, CB_SELECTSTRING, (WPARAM)-1, (LPARAM)g_app.language);
         y += 32;
-        p->history = mkCtrl(L"BUTTON", langGet(L"PREFS_HISTORY_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->history, BM_SETCHECK, g_app.history ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        p->appendext = mkCtrl(L"BUTTON", langGet(L"PREFS_APPENDEXT_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->appendext, BM_SETCHECK, g_app.appendext ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        p->logOpt = mkCtrl(L"BUTTON", langGet(L"PREFS_LOG_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->logOpt, BM_SETCHECK, g_app.bOptCreateLog ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        p->freeSpace = mkCtrl(L"BUTTON", langGet(L"PREFS_FREESPACE_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->freeSpace, BM_SETCHECK, g_app.bOptCheckFreeSpace ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        p->warnExec = mkCtrl(L"BUTTON", langGet(L"PREFS_WARNEXECUTE_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->warnExec, BM_SETCHECK, g_app.bOptWarnExecute ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        p->extractVideo = mkCtrl(L"BUTTON", langGet(L"PREFS_EXTRACTVIDEO_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->extractVideo, BM_SETCHECK, g_app.bOptExtractVideo ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        p->rememberPos = mkCtrl(L"BUTTON", langGet(L"PREFS_REMEMBERPOS_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->rememberPos, BM_SETCHECK, g_app.bOptRememberGuiSizePosition ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        p->nightly = mkCtrl(L"BUTTON", langGet(L"PREFS_NIGHTLY_LABEL"), BS_AUTOCHECKBOX, 14, y, 300, 20, hw, 0);
-        SendMessageW(p->nightly, BM_SETCHECK, g_app.bOptNightlyUpdates ? BST_CHECKED : BST_UNCHECKED, 0); y += 24;
-        mkCtrl(L"STATIC", langGet(L"PREFS_UPDATEINTERVAL_LABEL"), SS_LEFT, 14, y + 3, 150, 18, hw, 0);
-        p->interval = mkCtrl(L"EDIT", L"", WS_BORDER | ES_NUMBER, 170, y, 60, 22, hw, 101);
+        p->history = prefsCheck(p, hw, L"PREFS_HISTORY_LABEL", g_app.history, &y);
+        p->appendext = prefsCheck(p, hw, L"PREFS_APPEND_EXT_LABEL", g_app.appendext, &y);
+        p->checkUnicode = prefsCheck(p, hw, L"PREFS_CHECK_UNICODE_LABEL", g_app.checkUnicode, &y);
+        p->logOpt = prefsCheck(p, hw, L"PREFS_LOG_LABEL", g_app.bOptCreateLog, &y);
+        p->freeSpace = prefsCheck(p, hw, L"PREFS_CHECK_FREE_SPACE_LABEL", g_app.bOptCheckFreeSpace, &y);
+        p->warnExec = prefsCheck(p, hw, L"PREFS_WARN_EXECUTE_LABEL", g_app.bOptWarnExecute, &y);
+        p->extractVideo = prefsCheck(p, hw, L"PREFS_VIDEOTRACK_LABEL", g_app.bOptExtractVideo, &y);
+        p->rememberPos = prefsCheck(p, hw, L"PREFS_WINDOW_POSITION_LABEL", g_app.bOptRememberGuiSizePosition, &y);
+        p->nightly = prefsCheck(p, hw, L"PREFS_BETA_UPDATES_LABEL", g_app.bOptNightlyUpdates, &y);
+        p->hideTray = prefsCheck(p, hw, L"PREFS_HIDE_TRAY_LABEL", g_app.bOptNoTrayIcon, &y);
+        p->hideStatus = prefsCheck(p, hw, L"PREFS_HIDE_STATUS_LABEL", g_app.bOptNoStatusBox, &y);
+        p->hideStatusFull = prefsCheck(p, hw, L"PREFS_HIDE_STATUS_FULLSCREEN_LABEL", g_app.bOptHideStatusBoxIfFullscreen, &y);
+        p->openFolder = prefsCheck(p, hw, L"PREFS_OPEN_FOLDER_LABEL", g_app.bOptOpenOutDir, &y);
+        mkCtrl(L"STATIC", langGet(L"PREFS_UPDATEINTERVAL_LABEL"), SS_LEFT, 16, y + 3, 150, 18, hw, 0);
+        p->interval = mkCtrl(L"EDIT", L"", WS_BORDER | ES_NUMBER, 172, y, 60, 22, hw, 101);
         WCHAR iv[16];
         _snwprintf(iv, COUNT_OF(iv), L"%d", g_app.iOptUpdateInterval);
         SetWindowTextW(p->interval, iv);
         y += 34;
 
-        mkCtrl(L"STATIC", langGet(L"PREFS_SOURCE_FILES_LABEL"), SS_LEFT, 14, y, 200, 18, hw, 0); y += 22;
-        p->delKeep = mkCtrl(L"BUTTON", langGet(L"PREFS_SOURCE_FILES_OPT_KEEP"), BS_AUTORADIOBUTTON | WS_GROUP, 20, y, 260, 20, hw, 0); y += 22;
-        p->delAsk = mkCtrl(L"BUTTON", langGet(L"PREFS_SOURCE_FILES_OPT_ASK"), BS_AUTORADIOBUTTON, 20, y, 260, 20, hw, 0); y += 22;
-        p->delDelete = mkCtrl(L"BUTTON", langGet(L"PREFS_SOURCE_FILES_OPT_DELETE"), BS_AUTORADIOBUTTON, 20, y, 260, 20, hw, 0); y += 28;
+        mkCtrl(L"STATIC", langGet(L"PREFS_SOURCE_FILES_LABEL"), SS_LEFT, 16, y, 200, 18, hw, 0); y += 22;
+        p->delKeep = mkCtrl(L"BUTTON", langGet(L"PREFS_SOURCE_FILES_OPT_KEEP"), BS_AUTORADIOBUTTON | WS_GROUP, 24, y, 380, 20, hw, 0); y += 22;
+        p->delAsk = mkCtrl(L"BUTTON", langGet(L"PREFS_SOURCE_FILES_OPT_ASK"), BS_AUTORADIOBUTTON, 24, y, 380, 20, hw, 0); y += 22;
+        p->delDelete = mkCtrl(L"BUTTON", langGet(L"PREFS_SOURCE_FILES_OPT_DELETE"), BS_AUTORADIOBUTTON, 24, y, 380, 20, hw, 0); y += 28;
         SendMessageW(g_app.eOptDeleteSourceFile == OPTION_DELETE ? p->delDelete :
                      g_app.eOptDeleteSourceFile == OPTION_ASK ? p->delAsk : p->delKeep, BM_SETCHECK, BST_CHECKED, 0);
 
-        mkCtrl(L"STATIC", langGet(L"PREFS_ADDITIONAL_FILES_LABEL"), SS_LEFT, 14, y, 200, 18, hw, 0); y += 22;
-        p->cleanKeep = mkCtrl(L"BUTTON", langGet(L"PREFS_ADDITIONAL_FILES_OPT_KEEP"), BS_AUTORADIOBUTTON | WS_GROUP, 20, y, 260, 20, hw, 0); y += 22;
-        p->cleanDelete = mkCtrl(L"BUTTON", langGet(L"PREFS_ADDITIONAL_FILES_OPT_DELETE"), BS_AUTORADIOBUTTON, 20, y, 260, 20, hw, 0); y += 22;
-        p->cleanMove = mkCtrl(L"BUTTON", langGet(L"PREFS_ADDITIONAL_FILES_OPT_MOVE"), BS_AUTORADIOBUTTON, 20, y, 260, 20, hw, 0); y += 28;
-        SendMessageW(g_app.iCleanup == OPTION_DELETE ? p->cleanDelete :
-                     g_app.iCleanup == OPTION_MOVE ? p->cleanMove : p->cleanKeep, BM_SETCHECK, BST_CHECKED, 0);
+        p->deleteAdditional = mkCtrl(L"BUTTON", langGet(L"PREFS_DELETE_ADDITIONAL_FILES_LABEL"), BS_AUTOCHECKBOX,
+                                     16, y, 420, 20, hw, 0);
+        if (g_app.iCleanup == OPTION_DELETE) SendMessageW(p->deleteAdditional, BM_SETCHECK, BST_CHECKED, 0);
+        y += 36;
 
-        mkCtrl(L"BUTTON", langGet(L"OK_BUT"), BS_DEFPUSHBUTTON, 270, y, 80, 26, hw, IDOK);
-        mkCtrl(L"BUTTON", langGet(L"CANCEL_BUT"), BS_PUSHBUTTON, 360, y, 80, 26, hw, IDCANCEL);
+        mkCtrl(L"BUTTON", langGet(L"OK_BUT"), BS_DEFPUSHBUTTON, 280, y, 80, 26, hw, IDOK);
+        mkCtrl(L"BUTTON", langGet(L"CANCEL_BUT"), BS_PUSHBUTTON, 370, y, 80, 26, hw, IDCANCEL);
+        p->height = y + 46;
+        SetWindowPos(hw, NULL, 0, 0, S(p->width), S(p->height), SWP_NOMOVE | SWP_NOZORDER);
+        centerWindow(hw, g_hMain);
         return 0;
     }
     case WM_COMMAND:
@@ -663,21 +761,24 @@ static LRESULT CALLBACK prefsProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
             if (buf[0]) strCopy(g_app.language, COUNT_OF(g_app.language), buf);
             g_app.history = SendMessageW(p->history, BM_GETCHECK, 0, 0) == BST_CHECKED;
             g_app.appendext = SendMessageW(p->appendext, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            g_app.checkUnicode = SendMessageW(p->checkUnicode, BM_GETCHECK, 0, 0) == BST_CHECKED;
             g_app.bOptCreateLog = SendMessageW(p->logOpt, BM_GETCHECK, 0, 0) == BST_CHECKED;
             g_app.bOptCheckFreeSpace = SendMessageW(p->freeSpace, BM_GETCHECK, 0, 0) == BST_CHECKED;
             g_app.bOptWarnExecute = SendMessageW(p->warnExec, BM_GETCHECK, 0, 0) == BST_CHECKED;
             g_app.bOptExtractVideo = SendMessageW(p->extractVideo, BM_GETCHECK, 0, 0) == BST_CHECKED;
             g_app.bOptRememberGuiSizePosition = SendMessageW(p->rememberPos, BM_GETCHECK, 0, 0) == BST_CHECKED;
             g_app.bOptNightlyUpdates = SendMessageW(p->nightly, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            g_app.bOptNoTrayIcon = SendMessageW(p->hideTray, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            g_app.bOptNoStatusBox = SendMessageW(p->hideStatus, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            g_app.bOptHideStatusBoxIfFullscreen = SendMessageW(p->hideStatusFull, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            g_app.bOptOpenOutDir = SendMessageW(p->openFolder, BM_GETCHECK, 0, 0) == BST_CHECKED;
             GetWindowTextW(p->interval, buf, COUNT_OF(buf));
             g_app.iOptUpdateInterval = _wtoi(buf);
             if (g_app.iOptUpdateInterval < 1) g_app.iOptUpdateInterval = 1;
             if (SendMessageW(p->delDelete, BM_GETCHECK, 0, 0) == BST_CHECKED) g_app.eOptDeleteSourceFile = OPTION_DELETE;
             else if (SendMessageW(p->delAsk, BM_GETCHECK, 0, 0) == BST_CHECKED) g_app.eOptDeleteSourceFile = OPTION_ASK;
             else g_app.eOptDeleteSourceFile = OPTION_KEEP;
-            if (SendMessageW(p->cleanDelete, BM_GETCHECK, 0, 0) == BST_CHECKED) g_app.iCleanup = OPTION_DELETE;
-            else if (SendMessageW(p->cleanMove, BM_GETCHECK, 0, 0) == BST_CHECKED) g_app.iCleanup = OPTION_MOVE;
-            else g_app.iCleanup = OPTION_KEEP;
+            g_app.iCleanup = SendMessageW(p->deleteAdditional, BM_GETCHECK, 0, 0) == BST_CHECKED ? OPTION_DELETE : OPTION_MOVE;
             strCopy(g_app.sUpdateURL, COUNT_OF(g_app.sUpdateURL), g_app.bOptNightlyUpdates ? URL_UPDATE_NIGHTLY : URL_UPDATE_STABLE);
             writePrefs();
             savePrefInt(L"extract", g_app.extract);
@@ -708,12 +809,16 @@ void guiPrefs(void) {
         RegisterClassW(&wc);
         reg = 1;
     }
+    ensureGuiFonts();
     Cout(L"Creating preferences GUI");
     PrefsCtx p;
     memset(&p, 0, sizeof(p));
     getLanguageList(&p.langs, &p.langCount);
+    p.width = 470;
+    p.height = 560;
     HWND hw = CreateWindowExW(WS_EX_DLGMODALFRAME, L"UniExtractPrefs", langGet(L"PREFS_TITLE_LABEL"),
-                              WS_POPUP | WS_CAPTION | WS_SYSMENU, 0, 0, 470, 560, g_hMain, NULL, GetModuleHandleW(NULL), &p);
+                              WS_POPUP | WS_CAPTION | WS_SYSMENU, 0, 0, S(p.width), S(p.height), g_hMain, NULL,
+                              GetModuleHandleW(NULL), &p);
     centerWindow(hw, g_hMain);
     modalLoop(hw, g_hMain);
     for (int i = 0; i < p.langCount; ++i) free(p.langs[i]);
@@ -813,8 +918,9 @@ int guiWarnExecute(void) {
         reg = 1;
     }
     WarnCtx c = { 0, NULL };
+    ensureGuiFonts();
     HWND hw = CreateWindowExW(WS_EX_DLGMODALFRAME, L"UniExtractWarn", APP_TITLE, WS_POPUP | WS_CAPTION | WS_SYSMENU,
-                              0, 0, 420, 200, g_hMain, NULL, GetModuleHandleW(NULL), &c);
+                              0, 0, S(420), S(200), g_hMain, NULL, GetModuleHandleW(NULL), &c);
     centerWindow(hw, g_hMain);
     modalLoop(hw, g_hMain);
     return c.result;
@@ -822,7 +928,7 @@ int guiWarnExecute(void) {
 
 /* ---------------- first start / plugins / uninstall / context menu ---------------- */
 void guiFirstStart(void) {
-    showSimpleDlg(APP_NAME, langGet(L"FIRST_START_WELCOME"), NULL, 0, 0);
+    showSimpleDlg(langGet(L"FIRSTSTART_TITLE"), langGet(L"FIRSTSTART_PAGE1"), NULL, 0, 0);
 }
 
 void guiPlugins(HWND parent, const WCHAR *selection) {
@@ -836,7 +942,7 @@ void guiPlugins(HWND parent, const WCHAR *selection) {
 
 void guiUninstall(void) {
     if (!g_app.silentmode) {
-        if (MessageBoxW(NULL, langGet(L"UNINSTALL_CONFIRM"), APP_TITLE, MB_ICONQUESTION | MB_YESNO) != IDYES)
+        if (MessageBoxW(NULL, langGet(L"UNINSTALL_LABEL"), langGet(L"UNINSTALL_TITLE"), MB_ICONQUESTION | MB_YESNO) != IDYES)
             return;
     }
     /* remove context menu entries */
@@ -865,6 +971,69 @@ void guiContextMenu(void) {
 }
 
 /* ---------------- main window ---------------- */
+static int g_minTrackW = 0, g_minTrackH = 0;
+static HWND g_hTip = NULL;
+static void updateBatchMenu(HWND hw);
+static void layoutMain(HWND hw);
+
+static BOOL CALLBACK setFontProc(HWND child, LPARAM lp) {
+    (void)lp;
+    SendMessageW(child, WM_SETFONT, (WPARAM)g_hFont, TRUE);
+    return TRUE;
+}
+
+static void recalcMinTrack(HWND hw) {
+    int clientW = S(344), clientH = S(136);
+    DWORD style = (DWORD)GetWindowLongPtrW(hw, GWL_STYLE);
+    DWORD exStyle = (DWORD)GetWindowLongPtrW(hw, GWL_EXSTYLE);
+    RECT rc = { 0, 0, clientW, clientH };
+    AdjustWindowRectEx(&rc, style, TRUE, exStyle);
+    g_minTrackW = rc.right - rc.left;
+    g_minTrackH = rc.bottom - rc.top;
+}
+
+static void layoutMain(HWND hw) {
+    RECT rc;
+    GetClientRect(hw, &rc);
+    int cw = rc.right, ch = rc.bottom;
+    int margin = S(12), top = S(10);
+    int labelH = S(15), inputH = S(20);
+    int btnW = S(25), btnH = S(20);
+    int fileLabelW = S(118), destLabelW = S(100);
+    int gap = S(4);
+    int inputW = cw - margin - btnW - gap - margin;
+    if (inputW < S(80)) inputW = S(80);
+
+    /* Row 1: label + extract/scan radios */
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_LABEL), margin, top, fileLabelW, labelH, TRUE);
+    int rx = margin + fileLabelW + S(5);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_EXTRACT), rx, top - S(2), S(64), labelH + S(2), TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_SCAN), rx + S(68), top - S(2), S(64), labelH + S(2), TRUE);
+
+    /* Row 2: file input + browse */
+    int fileY = top + labelH + S(1);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_EDIT), margin, fileY, inputW, inputH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_FILE_BROWSE), cw - margin - btnW, fileY, btnW, btnH, TRUE);
+
+    /* Row 3: destination label + lock checkbox */
+    int destY = fileY + inputH + S(10);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_LABEL), margin, destY, destLabelW, labelH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_LOCK), margin + destLabelW + S(5), destY - S(2), S(50), labelH + S(2), TRUE);
+
+    /* Row 4: destination input + browse */
+    int dirY = destY + labelH + S(1);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), margin, dirY, inputW, inputH, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_DIR_BROWSE), cw - margin - btnW, dirY, btnW, btnH, TRUE);
+
+    /* Row 5: buttons */
+    int btnY = ch - S(10) - S(22);
+    int btnH2 = S(22), btnW2 = S(80);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_OK), margin + S(20), btnY, btnW2, btnH2, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_CANCEL), margin + S(118), btnY, btnW2, btnH2, TRUE);
+    MoveWindow(GetDlgItem(hw, IDC_MAIN_BATCH), margin + S(212), btnY, btnW2, btnH2, TRUE);
+
+}
+
 static void fillFromFile(const WCHAR *file) {
     SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_FILE_EDIT), file);
     g_app.bOptLockOutputDirectory = IsDlgButtonChecked(g_hMain, IDC_MAIN_LOCK) == BST_CHECKED;
@@ -884,9 +1053,9 @@ static void mainBrowseFile(HWND hw) {
     ofn.lpstrFile = buf;
     ofn.nMaxFile = COUNT_OF(buf);
     ofn.lpstrFilter = L"All files (*.*)\0*.*\0";
+    ofn.lpstrTitle = langGet(L"OPEN_FILE");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_EXPLORER | OFN_ALLOWMULTISELECT;
     if (GetOpenFileNameW(&ofn)) {
-        /* single or multi-select */
         if (buf[wcslen(buf) + 1]) {
             WCHAR dir[PATHBUF];
             strCopy(dir, PATHBUF, buf);
@@ -901,6 +1070,7 @@ static void mainBrowseFile(HWND hw) {
                 count++;
                 p += wcslen(p) + 1;
             }
+            updateBatchMenu(hw);
         } else {
             fillFromFile(buf);
         }
@@ -926,18 +1096,12 @@ static void mainOnOk(HWND hw) {
     GetWindowTextW(GetDlgItem(hw, IDC_MAIN_FILE_EDIT), file, PATHBUF);
     strTrim(file);
     if (!file[0] || !pathExists(file)) {
-        guiMessage(MB_ICONWARNING, APP_TITLE, langGet(L"SELECT_FILE"));
+        guiMessage(MB_ICONWARNING, APP_TITLE, langGet1(L"INVALID_FILE", file));
         return;
     }
     g_app.extract = IsDlgButtonChecked(hw, IDC_MAIN_EXTRACT) == BST_CHECKED;
-    g_app.silentmode = IsDlgButtonChecked(hw, IDC_MAIN_SILENT) == BST_CHECKED;
-    g_app.bOptKeepOpen = IsDlgButtonChecked(hw, IDC_MAIN_KEEPOPEN) == BST_CHECKED;
-    g_app.iTopmost = IsDlgButtonChecked(hw, IDC_MAIN_TOPMOST) == BST_CHECKED ? WS_EX_TOPMOST : 0;
     g_app.bOptLockOutputDirectory = IsDlgButtonChecked(hw, IDC_MAIN_LOCK) == BST_CHECKED;
     savePrefInt(L"extract", g_app.extract);
-    savePrefInt(L"silentmode", g_app.silentmode);
-    savePrefInt(L"keepopen", g_app.bOptKeepOpen);
-    savePrefInt(L"topmost", g_app.iTopmost > 0 ? 1 : 0);
     savePrefInt(L"keepoutputdir", g_app.bOptLockOutputDirectory);
 
     GetWindowTextW(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), dir, PATHBUF);
@@ -962,63 +1126,264 @@ static void mainOnOk(HWND hw) {
     DestroyWindow(hw);
 }
 
+static int countLogs(void) {
+    WCHAR pattern[PATHBUF];
+    pathJoin(pattern, PATHBUF, g_app.logdir, L"*.log");
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int n = 0;
+    do { n++; } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+
+static void openMostRecentLog(void) {
+    WCHAR pattern[PATHBUF];
+    pathJoin(pattern, PATHBUF, g_app.logdir, L"*.log");
+    WIN32_FIND_DATAW fd, best;
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    best = fd;
+    do {
+        if (CompareFileTime(&fd.ftLastWriteTime, &best.ftLastWriteTime) > 0) best = fd;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    WCHAR path[PATHBUF];
+    pathJoin(path, PATHBUF, g_app.logdir, best.cFileName);
+    ShellExecuteW(NULL, L"open", path, NULL, NULL, SW_SHOW);
+}
+
+static void deleteAllLogs(void) {
+    WCHAR pattern[PATHBUF];
+    pathJoin(pattern, PATHBUF, g_app.logdir, L"*.log");
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        WCHAR path[PATHBUF];
+        pathJoin(path, PATHBUF, g_app.logdir, fd.cFileName);
+        DeleteFileW(path);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+static void openTextFileWithEditor(const WCHAR *path) {
+    ensureParentDir(path);
+    if (!pathExists(path)) {
+        HANDLE h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (h != INVALID_HANDLE_VALUE) {
+            WORD bom = 0xFEFF;
+            DWORD wr;
+            WriteFile(h, &bom, 2, &wr, NULL);
+            CloseHandle(h);
+        }
+    }
+    ShellExecuteW(NULL, L"open", L"notepad.exe", path, NULL, SW_SHOW);
+}
+
+static void showStatsDialog(void) {
+    WCHAR **keys = NULL, **vals = NULL;
+    int n = 0;
+    iniReadSection(g_app.prefs, L"Statistics", &keys, &vals, &n);
+    StrBuf sb;
+    sbInit(&sb);
+    sbAppend(&sb, langGet(L"MENU_HELP_STATS_LABEL"));
+    sbAppend(&sb, L"\r\n\r\n");
+    for (int i = 0; i < n; ++i) {
+        sbAppend(&sb, keys[i]);
+        sbAppend(&sb, L": ");
+        sbAppend(&sb, vals[i]);
+        sbAppend(&sb, L"\r\n");
+    }
+    if (n == 0) sbAppend(&sb, L"(empty)");
+    showSimpleDlg(APP_NAME L" - " L"Statistics", sbStr(&sb), NULL, 0, 0);
+    sbFree(&sb);
+    iniFreeSection(keys, vals, n);
+}
+
+static void updateBatchMenu(HWND hw) {
+    HMENU menu = GetMenu(hw);
+    if (!menu) return;
+    UINT enable = g_app.batchEnabled ? MF_ENABLED : MF_GRAYED;
+    EnableMenuItem(menu, CMD_FILE_SHOWBATCH, MF_BYCOMMAND | enable);
+    EnableMenuItem(menu, CMD_FILE_CLEARBATCH, MF_BYCOMMAND | enable);
+    int logs = countLogs();
+    WCHAR label[128];
+    _snwprintf(label, COUNT_OF(label), L"%s", langGet1(L"MENU_FILE_LOG_LABEL", L""));
+    if (logs >= 0) {
+        WCHAR num[16];
+        _snwprintf(num, COUNT_OF(num), L"%d", logs);
+        _snwprintf(label, COUNT_OF(label), L"%s", langGet1(L"MENU_FILE_LOG_LABEL", num));
+    }
+    ModifyMenuW(menu, CMD_FILE_DELLOGS, MF_BYCOMMAND | MF_STRING | (logs > 0 ? MF_ENABLED : MF_GRAYED), CMD_FILE_DELLOGS, label);
+    DrawMenuBar(hw);
+}
+
+static void updateScanModeUi(HWND hw) {
+    int extracting = IsDlgButtonChecked(hw, IDC_MAIN_EXTRACT) == BST_CHECKED;
+    int en = extracting ? TRUE : FALSE;
+    EnableWindow(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), en);
+    EnableWindow(GetDlgItem(hw, IDC_MAIN_DIR_BROWSE), en);
+    EnableWindow(GetDlgItem(hw, IDC_MAIN_DIR_LABEL), en);
+    EnableWindow(GetDlgItem(hw, IDC_MAIN_LOCK), en);
+    g_app.extract = extracting;
+    savePrefInt(L"extract", g_app.extract);
+}
+
+static void setCheckMenu(HWND hw, UINT id, int checked) {
+    HMENU menu = GetMenu(hw);
+    if (menu) CheckMenuItem(menu, id, MF_BYCOMMAND | (checked ? MF_CHECKED : MF_UNCHECKED));
+}
+
 static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE: {
-        int y = 16;
-        mkCtrl(L"STATIC", langGet(L"MAIN_FILE_LABEL"), SS_LEFT, 16, y, 380, 18, hw, 0);
-        y += 22;
-        mkCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 16, y, 330, 24, hw, IDC_MAIN_FILE_EDIT);
-        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON, 352, y, 32, 24, hw, IDC_MAIN_FILE_BROWSE);
-        y += 34;
-        mkCtrl(L"STATIC", langGet(L"MAIN_DEST_DIR_LABEL"), SS_LEFT, 16, y, 300, 18, hw, 0);
-        y += 22;
-        mkCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 16, y, 330, 24, hw, IDC_MAIN_DIR_EDIT);
-        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON, 352, y, 32, 24, hw, IDC_MAIN_DIR_BROWSE);
-        mkCtrl(L"BUTTON", langGet(L"MAIN_DIRECTORY_LOCK"), BS_AUTOCHECKBOX, 392, y + 2, 70, 22, hw, IDC_MAIN_LOCK);
-        if (g_app.bOptLockOutputDirectory) CheckDlgButton(hw, IDC_MAIN_LOCK, BST_CHECKED);
-        y += 36;
-        HWND ex = mkCtrl(L"BUTTON", langGet(L"MAIN_EXTRACT_RADIO"), BS_AUTORADIOBUTTON | WS_GROUP, 16, y, 160, 22, hw, IDC_MAIN_EXTRACT);
-        HWND sc = mkCtrl(L"BUTTON", langGet(L"MAIN_SCAN_RADIO"), BS_AUTORADIOBUTTON, 180, y, 160, 22, hw, IDC_MAIN_SCAN);
+        ensureGuiFonts();
+        /* controls are positioned in layoutMain(); create them with placeholder coords */
+        mkCtrl(L"STATIC", langGet(L"MAIN_FILE_LABEL"), SS_LEFT, 12, 10, 118, 15, hw, IDC_MAIN_FILE_LABEL);
+        HWND ex = mkCtrl(L"BUTTON", langGet(L"TERM_EXTRACT"), BS_AUTORADIOBUTTON | WS_GROUP, 135, 8, 64, 17, hw, IDC_MAIN_EXTRACT);
+        HWND sc = mkCtrl(L"BUTTON", langGet(L"TERM_SCAN"), BS_AUTORADIOBUTTON, 203, 8, 64, 17, hw, IDC_MAIN_SCAN);
         SendMessageW(g_app.extract ? ex : sc, BM_SETCHECK, BST_CHECKED, 0);
-        y += 30;
-        HWND sil = mkCtrl(L"BUTTON", langGet(L"MENU_FILE_SILENT_LABEL"), BS_AUTOCHECKBOX, 16, y, 160, 22, hw, IDC_MAIN_SILENT);
-        if (g_app.silentmode) SendMessageW(sil, BM_SETCHECK, BST_CHECKED, 0);
-        HWND ko = mkCtrl(L"BUTTON", langGet(L"MENU_FILE_KEEP_OPEN_LABEL"), BS_AUTOCHECKBOX, 180, y, 180, 22, hw, IDC_MAIN_KEEPOPEN);
-        if (g_app.bOptKeepOpen) SendMessageW(ko, BM_SETCHECK, BST_CHECKED, 0);
-        y += 26;
-        HWND tm = mkCtrl(L"BUTTON", langGet(L"MENU_FILE_TOPMOST_LABEL"), BS_AUTOCHECKBOX, 16, y, 160, 22, hw, IDC_MAIN_TOPMOST);
-        if (g_app.iTopmost) SendMessageW(tm, BM_SETCHECK, BST_CHECKED, 0);
-        y += 36;
-        mkCtrl(L"BUTTON", langGet(L"OK_BUT"), BS_DEFPUSHBUTTON, 16, y, 90, 28, hw, IDC_MAIN_OK);
-        mkCtrl(L"BUTTON", langGet(L"BATCH_BUT"), BS_PUSHBUTTON, 112, y, 90, 28, hw, IDC_MAIN_BATCH);
-        mkCtrl(L"BUTTON", langGet(L"EXIT_BUT"), BS_PUSHBUTTON, 208, y, 90, 28, hw, IDC_MAIN_EXIT);
 
-        /* menu */
+        mkCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 12, 26, 290, 20, hw, IDC_MAIN_FILE_EDIT);
+        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON, 306, 26, 25, 20, hw, IDC_MAIN_FILE_BROWSE);
+
+        mkCtrl(L"STATIC", langGet(L"MAIN_DEST_DIR_LABEL"), SS_LEFT, 12, 56, 100, 15, hw, IDC_MAIN_DIR_LABEL);
+        HWND lock = mkCtrl(L"BUTTON", langGet(L"MAIN_DIRECTORY_LOCK"), BS_AUTOCHECKBOX, 117, 54, 50, 17, hw, IDC_MAIN_LOCK);
+        if (g_app.bOptLockOutputDirectory) SendMessageW(lock, BM_SETCHECK, BST_CHECKED, 0);
+        mkCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 12, 72, 290, 20, hw, IDC_MAIN_DIR_EDIT);
+        mkCtrl(L"BUTTON", L"...", BS_PUSHBUTTON, 306, 72, 25, 20, hw, IDC_MAIN_DIR_BROWSE);
+
+        mkCtrl(L"BUTTON", langGet(L"OK_BUT"), BS_DEFPUSHBUTTON, 32, 104, 80, 22, hw, IDC_MAIN_OK);
+        mkCtrl(L"BUTTON", langGet(L"CANCEL_BUT"), BS_PUSHBUTTON, 130, 104, 80, 22, hw, IDC_MAIN_CANCEL);
+        mkCtrl(L"BUTTON", langGet(L"BATCH_BUT"), BS_PUSHBUTTON, 224, 104, 80, 22, hw, IDC_MAIN_BATCH);
+
+        /* tooltip for lock checkbox */
+        g_hTip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                                 CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, hw, NULL,
+                                 GetModuleHandleW(NULL), NULL);
+        if (g_hTip) {
+            TOOLINFO ti;
+            memset(&ti, 0, sizeof(ti));
+            ti.cbSize = sizeof(ti);
+            ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+            ti.hwnd = hw;
+            ti.uId = (UINT_PTR)GetDlgItem(hw, IDC_MAIN_LOCK);
+            static WCHAR tipText[512];
+            strCopy(tipText, COUNT_OF(tipText), langGet(L"MAIN_DIRECTORY_LOCK_TOOLTIP"));
+            ti.lpszText = tipText;
+            SendMessageW(g_hTip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+            SendMessageW(g_hTip, TTM_SETMAXTIPWIDTH, 0, S(320));
+        }
+
+        /* menu bar (mirrors AutoIt CreateGUI) */
         HMENU bar = CreateMenu();
         HMENU mFile = CreatePopupMenu();
-        AppendMenuW(mFile, MF_STRING, 4001, langGet(L"MENU_FILE_OPEN_LABEL"));
-        AppendMenuW(mFile, MF_STRING, 4002, langGet(L"MENU_FILE_SHOW_LABEL"));
-        AppendMenuW(mFile, MF_STRING, 4003, langGet(L"MENU_FILE_CLEAR_LABEL"));
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_OPEN, langGet(L"MENU_FILE_OPEN_LABEL"));
         AppendMenuW(mFile, MF_SEPARATOR, 0, NULL);
-        AppendMenuW(mFile, MF_STRING, 4004, langGet(L"EXIT_BUT"));
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_KEEPOPEN, langGet1(L"MENU_FILE_KEEP_OPEN_LABEL", APP_NAME));
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_TOPMOST, langGet(L"PREFS_TOPMOST_LABEL"));
+        AppendMenuW(mFile, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_SHOWBATCH, langGet(L"MENU_FILE_SHOW_LABEL"));
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_CLEARBATCH, langGet(L"MENU_FILE_CLEAR_LABEL"));
+        AppendMenuW(mFile, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_OPENLOG, langGet(L"MENU_FILE_LOG_OPEN_LABEL"));
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_OPENLOGDIR, langGet(L"MENU_FILE_LOG_FOLDER_OPEN_LABEL"));
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_DELLOGS, langGet1(L"MENU_FILE_LOG_LABEL", L"0"));
+        AppendMenuW(mFile, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mFile, MF_STRING, CMD_FILE_QUIT, langGet(L"MENU_FILE_QUIT_LABEL"));
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)mFile, langGet(L"MENU_FILE_LABEL"));
+
         HMENU mEdit = CreatePopupMenu();
-        AppendMenuW(mEdit, MF_STRING, 4010, langGet(L"MENU_EDIT_LABEL"));
-        AppendMenuW(mEdit, MF_STRING, 4011, langGet(L"MENU_EDIT_PREFS_LABEL"));
+        AppendMenuW(mEdit, MF_STRING, CMD_EDIT_SILENT, langGet(L"MENU_EDIT_SILENT_MODE_LABEL"));
+        AppendMenuW(mEdit, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mEdit, MF_STRING, CMD_EDIT_PASSWORDS, langGet(L"MENU_EDIT_PASSWORD_LABEL"));
+        AppendMenuW(mEdit, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mEdit, MF_STRING, CMD_EDIT_CONTEXT, langGet(L"MENU_EDIT_CONTEXT_LABEL"));
+        AppendMenuW(mEdit, MF_STRING, CMD_EDIT_PREFS, langGet(L"MENU_EDIT_PREFS_LABEL"));
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)mEdit, langGet(L"MENU_EDIT_LABEL"));
+
         HMENU mHelp = CreatePopupMenu();
-        AppendMenuW(mHelp, MF_STRING, 4020, langGet(L"MENU_HELP_COMMANDLINE_LABEL"));
-        AppendMenuW(mHelp, MF_STRING, 4021, langGet(L"MENU_HELP_PLUGINS_LABEL"));
-        AppendMenuW(mHelp, MF_STRING, 4022, langGet(L"MENU_HELP_UPDATE_LABEL"));
-        AppendMenuW(mHelp, MF_STRING, 4023, langGet(L"MENU_HELP_ABOUT_LABEL"));
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_UPDATE, langGet(L"MENU_HELP_UPDATE_LABEL"));
+        AppendMenuW(mHelp, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_FEEDBACK, langGet(L"MENU_HELP_FEEDBACK_LABEL"));
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_PLUGINS, langGet(L"MENU_HELP_PLUGINS_LABEL"));
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_FIRSTSTART, langGet(L"FIRSTSTART_TITLE"));
+        AppendMenuW(mHelp, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_WEB1, langGet1(L"MENU_HELP_WEB_LABEL", APP_NAME));
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_WEB2, langGet1(L"MENU_HELP_WEB_LABEL", APP_NAME L" 2"));
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_GITHUB, langGet1(L"MENU_HELP_GITHUB_LABEL", APP_NAME L" 2"));
+        AppendMenuW(mHelp, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_STATS, langGet(L"MENU_HELP_STATS_LABEL"));
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_PROGDIR, langGet(L"MENU_HELP_PROGDIR_LABEL"));
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_CONFIG, langGet(L"MENU_HELP_CONFIGFILE_LABEL"));
+        AppendMenuW(mHelp, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(mHelp, MF_STRING, CMD_HELP_ABOUT, langGet(L"MENU_HELP_ABOUT_LABEL"));
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)mHelp, langGet(L"MENU_HELP_LABEL"));
         SetMenu(hw, bar);
+
+        setCheckMenu(hw, CMD_FILE_KEEPOPEN, g_app.bOptKeepOpen);
+        setCheckMenu(hw, CMD_FILE_TOPMOST, g_app.iTopmost != 0);
+        setCheckMenu(hw, CMD_EDIT_SILENT, g_app.silentmode);
+
         DragAcceptFiles(hw, TRUE);
+        layoutMain(hw);
+        updateBatchMenu(hw);
+        updateScanModeUi(hw);
         return 0;
     }
-    case WM_COMMAND:
-        switch (LOWORD(wp)) {
+    case WM_SIZE:
+        layoutMain(hw);
+        return 0;
+    case WM_GETMINMAXINFO: {
+        MINMAXINFO *mmi = (MINMAXINFO *)lp;
+        if (g_minTrackW > 0 && g_minTrackH > 0) {
+            mmi->ptMinTrackSize.x = g_minTrackW;
+            mmi->ptMinTrackSize.y = g_minTrackH;
+        }
+        return 0;
+    }
+    case WM_DPICHANGED: {
+        UINT newDpi = HIWORD(wp);
+        if (newDpi >= 96) {
+            g_dpi = (int)newDpi;
+            g_scale = (double)g_dpi / 96.0;
+            destroyGuiFonts();
+            ensureGuiFonts();
+            EnumChildWindows(hw, setFontProc, 0);
+            recalcMinTrack(hw);
+            RECT *sug = (RECT *)lp;
+            SetWindowPos(hw, NULL, sug->left, sug->top, sug->right - sug->left, sug->bottom - sug->top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+            layoutMain(hw);
+        }
+        return 0;
+    }
+    case WM_COMMAND: {
+        UINT id = LOWORD(wp);
+        UINT code = HIWORD(wp);
+        if (id == IDC_MAIN_FILE_EDIT && code == EN_CHANGE) {
+            if (IsDlgButtonChecked(hw, IDC_MAIN_LOCK) != BST_CHECKED) {
+                WCHAR file[PATHBUF];
+                GetWindowTextW(GetDlgItem(hw, IDC_MAIN_FILE_EDIT), file, PATHBUF);
+                if (file[0] && pathExists(file) && !pathIsDirectory(file)) {
+                    strCopy(g_app.file, PATHBUF, file);
+                    filenameParse(file);
+                    SetWindowTextW(GetDlgItem(hw, IDC_MAIN_DIR_EDIT), g_app.initoutdir);
+                }
+            }
+            return 0;
+        }
+        switch (id) {
+        case IDC_MAIN_EXTRACT:
+        case IDC_MAIN_SCAN:
+            updateScanModeUi(hw);
+            return 0;
+        case IDC_MAIN_LOCK:
+            g_app.bOptLockOutputDirectory = IsDlgButtonChecked(hw, IDC_MAIN_LOCK) == BST_CHECKED;
+            savePrefInt(L"keepoutputdir", g_app.bOptLockOutputDirectory);
+            return 0;
         case IDC_MAIN_FILE_BROWSE: mainBrowseFile(hw); return 0;
         case IDC_MAIN_DIR_BROWSE: mainBrowseDir(hw); return 0;
         case IDC_MAIN_OK: mainOnOk(hw); return 0;
@@ -1028,23 +1393,75 @@ static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
             if (file[0]) {
                 strCopy(g_app.file, PATHBUF, file);
                 addToBatch();
+                updateBatchMenu(hw);
                 guiBatchShow();
             }
             return 0;
         }
-        case IDC_MAIN_EXIT: g_app.guiStartExtract = 0; g_app.guiMainOpen = 0; DestroyWindow(hw); return 0;
-        case 4001: mainBrowseFile(hw); return 0;
-        case 4002: guiBatchShow(); return 0;
-        case 4003: guiBatchClear(); return 0;
-        case 4004: g_app.guiStartExtract = 0; g_app.guiMainOpen = 0; DestroyWindow(hw); return 0;
-        case 4010: guiContextMenu(); return 0;
-        case 4011: guiPrefs(); return 0;
-        case 4020: guiShowCommandLineHelp(); return 0;
-        case 4021: guiPlugins(hw, NULL); return 0;
-        case 4022: checkUpdate(UPDATEMSG_PROMPT, 0, UPDATE_ALL, 1); return 0;
-        case 4023: guiShowAbout(); return 0;
+        case IDC_MAIN_CANCEL:
+            guiSavePosition();
+            g_app.guiStartExtract = 0;
+            g_app.guiMainOpen = 0;
+            DestroyWindow(hw);
+            return 0;
+        case CMD_FILE_OPEN: mainBrowseFile(hw); return 0;
+        case CMD_FILE_KEEPOPEN:
+            g_app.bOptKeepOpen = !g_app.bOptKeepOpen;
+            setCheckMenu(hw, CMD_FILE_KEEPOPEN, g_app.bOptKeepOpen);
+            savePrefInt(L"keepopen", g_app.bOptKeepOpen);
+            return 0;
+        case CMD_FILE_TOPMOST:
+            g_app.iTopmost = g_app.iTopmost ? 0 : WS_EX_TOPMOST;
+            setCheckMenu(hw, CMD_FILE_TOPMOST, g_app.iTopmost != 0);
+            SetWindowPos(hw, g_app.iTopmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE);
+            savePrefInt(L"topmost", g_app.iTopmost > 0 ? 1 : 0);
+            return 0;
+        case CMD_FILE_SHOWBATCH: guiBatchShow(); return 0;
+        case CMD_FILE_CLEARBATCH: guiBatchClear(); updateBatchMenu(hw); return 0;
+        case CMD_FILE_OPENLOG: openMostRecentLog(); return 0;
+        case CMD_FILE_OPENLOGDIR:
+            ensureDir(g_app.logdir);
+            ShellExecuteW(NULL, L"open", g_app.logdir, NULL, NULL, SW_SHOW);
+            return 0;
+        case CMD_FILE_DELLOGS: deleteAllLogs(); updateBatchMenu(hw); return 0;
+        case CMD_FILE_QUIT:
+            guiSavePosition();
+            g_app.guiStartExtract = 0;
+            g_app.guiMainOpen = 0;
+            DestroyWindow(hw);
+            return 0;
+        case CMD_EDIT_SILENT:
+            g_app.silentmode = !g_app.silentmode;
+            setCheckMenu(hw, CMD_EDIT_SILENT, g_app.silentmode);
+            savePrefInt(L"silentmode", g_app.silentmode);
+            return 0;
+        case CMD_EDIT_PASSWORDS:
+            openTextFileWithEditor(g_app.sPasswordFile);
+            return 0;
+        case CMD_EDIT_CONTEXT: guiContextMenu(); return 0;
+        case CMD_EDIT_PREFS:
+            guiPrefs();
+            setCheckMenu(hw, CMD_EDIT_SILENT, g_app.silentmode);
+            setCheckMenu(hw, CMD_FILE_KEEPOPEN, g_app.bOptKeepOpen);
+            setCheckMenu(hw, CMD_FILE_TOPMOST, g_app.iTopmost != 0);
+            return 0;
+        case CMD_HELP_UPDATE: checkUpdate(UPDATEMSG_PROMPT, 0, UPDATE_ALL, 1); return 0;
+        case CMD_HELP_FEEDBACK:
+            ShellExecuteW(NULL, L"open", URL_GITHUB L"/issues/new/choose", NULL, NULL, SW_SHOW);
+            return 0;
+        case CMD_HELP_PLUGINS: guiPlugins(hw, NULL); return 0;
+        case CMD_HELP_FIRSTSTART: guiFirstStart(); return 0;
+        case CMD_HELP_WEB1: ShellExecuteW(NULL, L"open", URL_WEBSITE_ORIGINAL, NULL, NULL, SW_SHOW); return 0;
+        case CMD_HELP_WEB2: ShellExecuteW(NULL, L"open", URL_WEBSITE, NULL, NULL, SW_SHOW); return 0;
+        case CMD_HELP_GITHUB: ShellExecuteW(NULL, L"open", URL_GITHUB, NULL, NULL, SW_SHOW); return 0;
+        case CMD_HELP_STATS: showStatsDialog(); return 0;
+        case CMD_HELP_PROGDIR: ShellExecuteW(NULL, L"open", g_app.exeDir, NULL, NULL, SW_SHOW); return 0;
+        case CMD_HELP_CONFIG: openTextFileWithEditor(g_app.prefs); return 0;
+        case CMD_HELP_ABOUT: guiShowAbout(); return 0;
         }
         break;
+    }
     case WM_DROPFILES: {
         HDROP hDrop = (HDROP)wp;
         UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, NULL, 0);
@@ -1062,7 +1479,10 @@ static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
             }
         }
         DragFinish(hDrop);
-        if (count > 1) getBatchQueue();
+        if (count > 1) {
+            getBatchQueue();
+            updateBatchMenu(hw);
+        }
         return 0;
     }
     case WM_CLOSE:
@@ -1072,6 +1492,7 @@ static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
         DestroyWindow(hw);
         return 0;
     case WM_DESTROY:
+        if (g_hTip) { DestroyWindow(g_hTip); g_hTip = NULL; }
         g_hMain = NULL;
         return 0;
     }
@@ -1089,12 +1510,20 @@ int createMainGui(void) {
     wc.lpszClassName = L"UniExtractMain";
     if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 0;
 
-    if (!g_hFont) g_hFont = CreateFontW(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Segoe UI");
-    if (!g_hMonoFont) g_hMonoFont = CreateFontW(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Consolas");
+    ensureGuiFonts();
 
+    /* base client size from AutoIt CreateGUI: 344 x 136, scaled for DPI */
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME;
     DWORD exStyle = WS_EX_ACCEPTFILES | (g_app.iTopmost ? WS_EX_TOPMOST : 0);
-    g_hMain = CreateWindowExW(exStyle, L"UniExtractMain", APP_TITLE, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                              0, 0, 480, 290, NULL, NULL, GetModuleHandleW(NULL), NULL);
+    int clientW = S(344), clientH = S(136);
+    RECT rc = { 0, 0, clientW, clientH };
+    AdjustWindowRectEx(&rc, style, TRUE, exStyle);
+    g_minTrackW = rc.right - rc.left;
+    g_minTrackH = rc.bottom - rc.top;
+
+    g_hMain = CreateWindowExW(exStyle, L"UniExtractMain", APP_TITLE, style,
+                              CW_USEDEFAULT, CW_USEDEFAULT, g_minTrackW, g_minTrackH, NULL, NULL,
+                              GetModuleHandleW(NULL), NULL);
     if (!g_hMain) return 0;
     g_app.guiMainOpen = 1;
     g_app.guiStartExtract = 0;
@@ -1102,8 +1531,38 @@ int createMainGui(void) {
 
     if (g_app.bOptRememberGuiSizePosition && g_app.iOptGuiWidth > 0 && g_app.iOptGuiHeight > 0) {
         SetWindowPos(g_hMain, NULL, g_app.iOptGuiPosX, g_app.iOptGuiPosY, g_app.iOptGuiWidth, g_app.iOptGuiHeight, SWP_NOZORDER);
+        layoutMain(g_hMain);
     }
     if (g_app.batchQueue[0] && pathExists(g_app.batchQueue)) getBatchQueue();
+    updateBatchMenu(g_hMain);
+
+    /* prefill from command line (single file argument) or history */
+    if (g_app.file[0]) {
+        fillFromFile(g_app.file);
+        SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_FILE_EDIT), g_app.file);
+        if (!g_app.bOptLockOutputDirectory) {
+            filenameParse(g_app.file);
+            SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_DIR_EDIT), g_app.initoutdir);
+        }
+    } else if (g_app.history) {
+        StrBuf hist;
+        sbInit(&hist);
+        readHist(HISTORY_FILE, &hist);
+        if (hist.len) {
+            WCHAR *sep = wcschr(hist.buf, L'|');
+            if (sep) *sep = 0;
+            SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_FILE_EDIT), sbStr(&hist));
+        }
+        sbFree(&hist);
+        sbInit(&hist);
+        readHist(HISTORY_DIR, &hist);
+        if (hist.len) {
+            WCHAR *sep = wcschr(hist.buf, L'|');
+            if (sep) *sep = 0;
+            SetWindowTextW(GetDlgItem(g_hMain, IDC_MAIN_DIR_EDIT), sbStr(&hist));
+        }
+        sbFree(&hist);
+    }
 
     ShowWindow(g_hMain, SW_SHOW);
     UpdateWindow(g_hMain);

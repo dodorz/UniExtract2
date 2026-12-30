@@ -37,6 +37,75 @@ static int isKnownType(const WCHAR *t) {
     return 0;
 }
 
+static void selectExtractorInteractive(void) {
+    WCHAR **items = NULL;
+    int count = 0, cap = 0;
+    for (size_t i = 0; i < COUNT_OF(kExtractionTypes); ++i) {
+        if (count >= cap) { cap = cap ? cap * 2 : 64; items = (WCHAR **)realloc(items, cap * sizeof(WCHAR *)); }
+        items[count++] = _wcsdup(kExtractionTypes[i]);
+    }
+    WCHAR pattern[PATHBUF];
+    pathJoin(pattern, PATHBUF, g_app.defdir, L"*.ini");
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            WCHAR name[128];
+            strCopy(name, COUNT_OF(name), fd.cFileName);
+            size_t l = wcslen(name);
+            if (l > 4) name[l - 4] = 0;
+            if (strEqI(name, L"registry")) continue;
+            if (count >= cap) { cap = cap * 2; items = (WCHAR **)realloc(items, cap * sizeof(WCHAR *)); }
+            items[count++] = _wcsdup(name);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    WCHAR clean[128];
+    strCopy(clean, COUNT_OF(clean), langGet(L"SCAN_FILE"));
+    for (WCHAR *p = clean; *p; ++p) if (*p == L'&') memmove(p, p + 1, (wcslen(p)) * sizeof(WCHAR));
+    const WCHAR *sel = guiMethodSelectList(L"Universal Extractor", (const WCHAR *const *)items, count, clean, L"METHOD_EXTRACTOR_SELECT_LABEL");
+    if (sel && *sel && !strEqI(sel, clean)) {
+        strCopy(g_app.sArcTypeOverride, COUNT_OF(g_app.sArcTypeOverride), sel);
+    } else {
+        for (int i = 0; i < count; ++i) free(items[i]);
+        free(items);
+        terminateApp(USTATUS_SILENT, NULL, NULL, NULL);
+    }
+    for (int i = 0; i < count; ++i) free(items[i]);
+    free(items);
+}
+
+static void parseTypeArg(const WCHAR *arg) {
+    const WCHAR *val = arg + 5; /* after "/type" */
+    if (*val == L'=') val++;
+    WCHAR typePart[128];
+    strCopy(typePart, COUNT_OF(typePart), val);
+    if (typePart[0]) {
+        if (!isKnownType(typePart)) {
+            /* split trailing digits into sMethodSelectOverride */
+            size_t l = wcslen(typePart);
+            WCHAR digits[32] = { 0 };
+            size_t dl = 0;
+            while (l > 0 && iswdigit(typePart[l - 1]) && dl < COUNT_OF(digits) - 1) {
+                digits[dl++] = typePart[l - 1];
+                typePart[--l] = 0;
+            }
+            for (size_t i = 0; i < dl / 2; ++i) {
+                WCHAR c = digits[i]; digits[i] = digits[dl - 1 - i]; digits[dl - 1 - i] = c;
+            }
+            digits[dl] = 0;
+            if (isKnownType(typePart)) {
+                strCopy(g_app.sMethodSelectOverride, COUNT_OF(g_app.sMethodSelectOverride), digits);
+            }
+        }
+        strCopy(g_app.sArcTypeOverride, COUNT_OF(g_app.sArcTypeOverride), typePart);
+    } else {
+        selectExtractorInteractive();
+    }
+    Cout(L"Arctype override: %s", g_app.sArcTypeOverride);
+    Cout(L"Method select override: %s", g_app.sMethodSelectOverride);
+}
+
 static void parseCommandLine(void) {
     if (g_argc <= 1) {
         g_app.prompt = 1;
@@ -45,7 +114,7 @@ static void parseCommandLine(void) {
     g_app.extract = 1;
     Cout(L"Command line parameters: %s", g_cmdRaw);
 
-    int hasSilent = 0, hasNoLog = 0, hasBatch = 0, hasClose = 0;
+    int hasSilent = 0, hasNoLog = 0, hasBatch = 0, hasClose = 0, hasScan = 0;
     for (int i = 1; i < g_argc; ++i) {
         if (strEqI(g_argv[i], L"/silent")) hasSilent = 1;
         if (strEqI(g_argv[i], L"/nolog")) hasNoLog = 1;
@@ -75,97 +144,60 @@ static void parseCommandLine(void) {
         for (int i = 1; i < g_argc; ++i)
             if (strEqI(g_argv[i], L"/removeuserdata")) removeUserData = 1;
         (void)removeUserData;
-        if (g_app.silentmode) guiUninstall();
-        else guiUninstall();
+        guiUninstall();
     } else if (strEqI(a1, L"/batchclear")) {
         guiBatchClear();
         terminateApp(USTATUS_SILENT, NULL, NULL, NULL);
     } else {
-        pathFull(a1, g_app.file, PATHBUF);
-        if (!pathExists(g_app.file)) terminateApp(USTATUS_INVALIDFILE, g_app.file, NULL, NULL);
-
-        if (g_argc > 2) {
-            if (strEqI(g_argv[2], L"/scan")) {
-                g_app.extract = 0;
-                g_app.bOptCreateLog = 0;
-            } else {
-                strCopy(g_app.outdir, PATHBUF, g_argv[2]);
-                if (!strEqI(g_app.outdir, L"/sub") && !strEqI(g_app.outdir, L"/last"))
-                    pathFull(g_app.outdir, g_app.outdir, PATHBUF);
+        /* Flexible option parsing: options may appear in any order.
+           First non-option argument is the input file, a second non-option
+           argument is the destination directory. */
+        WCHAR fileArg[PATHBUF] = { 0 };
+        const WCHAR *typeArg = NULL;
+        for (int i = 1; i < g_argc; ++i) {
+            const WCHAR *a = g_argv[i];
+            if (strEqI(a, L"/silent") || strEqI(a, L"/nolog") || strEqI(a, L"/batch") || strEqI(a, L"/close"))
+                continue;
+            if (strEqI(a, L"/scan")) { hasScan = 1; continue; }
+            if (strStartsWithI(a, L"/type")) { typeArg = a; continue; }
+            if (strEqI(a, L"/sub") || strEqI(a, L"/last")) {
+                if (!g_app.outdir[0]) { strCopy(g_app.outdir, PATHBUF, a); g_app.bOptOpenOutDir = 0; }
+                continue;
+            }
+            if (a[0] == L'/' || a[0] == L'-') {
+                Cout(L"Ignoring unknown option %s", a);
+                continue;
+            }
+            if (!fileArg[0]) { strCopy(fileArg, PATHBUF, a); continue; }
+            if (!g_app.outdir[0]) {
+                strCopy(g_app.outdir, PATHBUF, a);
+                pathFull(g_app.outdir, g_app.outdir, PATHBUF);
                 g_app.bOptOpenOutDir = 0;
             }
-
-            if (g_argc > 3 && strStartsWithI(g_argv[3], L"/type")) {
-                const WCHAR *val = g_argv[3] + 6;
-                WCHAR typePart[128];
-                strCopy(typePart, COUNT_OF(typePart), val);
-                if (typePart[0]) {
-                    if (!isKnownType(typePart)) {
-                        /* split trailing digits into sMethodSelectOverride */
-                        size_t l = wcslen(typePart);
-                        WCHAR digits[32] = { 0 };
-                        size_t dl = 0;
-                        while (l > 0 && iswdigit(typePart[l - 1]) && dl < COUNT_OF(digits) - 1) {
-                            digits[dl++] = typePart[l - 1];
-                            typePart[--l] = 0;
-                        }
-                        /* reverse */
-                        for (size_t i = 0; i < dl / 2; ++i) { WCHAR c = digits[i]; digits[i] = digits[dl - 1 - i]; digits[dl - 1 - i] = c; }
-                        digits[dl] = 0;
-                        if (isKnownType(typePart)) {
-                            strCopy(g_app.sMethodSelectOverride, COUNT_OF(g_app.sMethodSelectOverride), digits);
-                        }
-                    }
-                    strCopy(g_app.sArcTypeOverride, COUNT_OF(g_app.sArcTypeOverride), typePart);
-                } else {
-                    /* interactive extractor selection: list all known types */
-                    WCHAR **items = NULL;
-                    int count = 0, cap = 0;
-                    for (size_t i = 0; i < COUNT_OF(kExtractionTypes); ++i) {
-                        if (count >= cap) { cap = cap ? cap * 2 : 64; items = (WCHAR **)realloc(items, cap * sizeof(WCHAR *)); }
-                        items[count++] = _wcsdup(kExtractionTypes[i]);
-                    }
-                    WCHAR pattern[PATHBUF];
-                    pathJoin(pattern, PATHBUF, g_app.defdir, L"*.ini");
-                    WIN32_FIND_DATAW fd;
-                    HANDLE h = FindFirstFileW(pattern, &fd);
-                    if (h != INVALID_HANDLE_VALUE) {
-                        do {
-                            WCHAR name[128];
-                            strCopy(name, COUNT_OF(name), fd.cFileName);
-                            size_t l = wcslen(name);
-                            if (l > 4) name[l - 4] = 0;
-                            if (strEqI(name, L"registry")) continue;
-                            if (count >= cap) { cap = cap * 2; items = (WCHAR **)realloc(items, cap * sizeof(WCHAR *)); }
-                            items[count++] = _wcsdup(name);
-                        } while (FindNextFileW(h, &fd));
-                        FindClose(h);
-                    }
-                    WCHAR clean[128];
-                    strCopy(clean, COUNT_OF(clean), langGet(L"SCAN_FILE"));
-                    for (WCHAR *p = clean; *p; ++p) if (*p == L'&') memmove(p, p + 1, (wcslen(p)) * sizeof(WCHAR));
-                    const WCHAR *sel = guiMethodSelectList(L"Universal Extractor", (const WCHAR *const *)items, count, clean, L"METHOD_EXTRACTOR_SELECT_LABEL");
-                    if (sel && *sel && !strEqI(sel, clean)) {
-                        strCopy(g_app.sArcTypeOverride, COUNT_OF(g_app.sArcTypeOverride), sel);
-                    } else {
-                        for (int i = 0; i < count; ++i) free(items[i]);
-                        free(items);
-                        terminateApp(USTATUS_SILENT, NULL, NULL, NULL);
-                    }
-                    for (int i = 0; i < count; ++i) free(items[i]);
-                    free(items);
-                }
-                Cout(L"Arctype override: %s", g_app.sArcTypeOverride);
-                Cout(L"Method select override: %s", g_app.sMethodSelectOverride);
-            }
-        } else {
-            g_app.prompt = 1;
         }
+
+        if (!fileArg[0]) {
+            g_app.prompt = 1;
+            if (hasClose) terminateApp(USTATUS_SILENT, NULL, NULL, NULL);
+            return;
+        }
+
+        pathFull(fileArg, g_app.file, PATHBUF);
+        if (!pathExists(g_app.file)) terminateApp(USTATUS_INVALIDFILE, g_app.file, NULL, NULL);
+
+        if (hasScan) {
+            g_app.extract = 0;
+            g_app.bOptCreateLog = 0;
+        }
+        if (typeArg) parseTypeArg(typeArg);
 
         if (hasBatch) {
             addToBatch();
             terminateApp(USTATUS_SILENT, NULL, NULL, NULL);
         }
+
+        /* Show the GUI when only the input file was passed */
+        if (!hasScan && !hasSilent && !hasBatch && !typeArg && !g_app.outdir[0]) g_app.prompt = 1;
     }
 
     if (hasClose) terminateApp(USTATUS_SILENT, NULL, NULL, NULL);
@@ -385,6 +417,10 @@ void terminateApp(const WCHAR *status, const WCHAR *fname, const WCHAR *arctype,
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow) {
     (void)hInst; (void)hPrev; (void)nShow;
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    {
+        INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_WIN95_CLASSES | ICC_STANDARD_CLASSES | ICC_BAR_CLASSES };
+        InitCommonControlsEx(&icc);
+    }
     rngSeed();
     logInit();
     initPaths();

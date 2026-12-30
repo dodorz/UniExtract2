@@ -153,13 +153,13 @@ void checkUpdate(int silentMode, int checkInterval, int mode, int showProgress) 
     if (differences > 0) {
         Cout(L"Update available: %d files differ", differences);
         if (silentMode == UPDATEMSG_PROMPT) {
-            guiMessage(MB_ICONINFORMATION, APP_NAME, langGet(L"UPDATE_FOUND"));
+            guiMessage(MB_ICONINFORMATION, APP_NAME, langGet1(L"UPDATE_PROMPT", APP_NAME));
             ShellExecuteW(NULL, L"open", URL_GITHUB L"/releases/latest", NULL, NULL, SW_SHOW);
         }
     } else {
         Cout(L"No updates found");
         if (silentMode == UPDATEMSG_PROMPT)
-            guiMessage(MB_ICONINFORMATION, APP_NAME, langGet(L"UPDATE_NOT_FOUND"));
+            guiMessage(MB_ICONINFORMATION, APP_NAME, langGet1(L"UPDATE_CURRENT", APP_NAME));
     }
 }
 

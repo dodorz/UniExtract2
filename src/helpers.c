@@ -31,7 +31,11 @@ void filenameParse(const WCHAR *f) {
 }
 
 void validateOutputDirectory(void) {
-    if (strEqI(g_app.outdir, L"/sub")) {
+    if (!g_app.outdir[0]) {
+        /* no destination given on the command line: use the default
+           subdirectory next to the input file (same as the GUI default) */
+        strCopy(g_app.outdir, PATHBUF, g_app.initoutdir);
+    } else if (strEqI(g_app.outdir, L"/sub")) {
         strCopy(g_app.outdir, PATHBUF, g_app.initoutdir);
     } else if (strEqI(g_app.outdir, L"/last")) {
         WCHAR last[PATHBUF];
@@ -388,7 +392,7 @@ int hasFreeSpace(const WCHAR *path, double modifier) {
     double needed = fileMB * modifier;
     if (freeMB >= needed) return 1;
 
-    WCHAR s1[128], s2[128], s3[128], s4[128];
+    WCHAR s1[128], s2[128], s3[128];
     _snwprintf(s1, COUNT_OF(s1), L"%.2f", freeMB);
     _snwprintf(s2, COUNT_OF(s2), L"%.2f", needed);
     _snwprintf(s3, COUNT_OF(s3), L"%.2f", freeMB > needed ? freeMB - needed : needed - freeMB);

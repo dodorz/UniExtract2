@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Arch x64 -Clean
 3. **插件管理器 / 首次启动向导 / 卸载 / 右键菜单安装**：已提供基础对话框或占位实现，
    未完整移植原版所有页面与下载逻辑。
 4. **媒体/视频多流提取**：目前简化为提取第一条音轨/转码，未逐流拆分。
-5. **GUI 细节**：未使用 Koda 布局与 GDI+ PNG 徽标，DPI 缩放/深色主题适配未实现。
+5. **GUI 细节**：未使用 Koda 布局与 GDI+ PNG 徽标；主窗口/对话框已按系统 DPI 缩放（manifest 声明 PerMonitorV2，ClearType 字体），但未做深色主题适配。
 6. **x64 构建**：可编译，但受 32 位 DLL（TrIDLib、MediaInfo、file）限制，推荐 x86。
 
 ## 调试
