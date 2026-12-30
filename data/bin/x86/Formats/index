@@ -1,0 +1,4 @@
+bin/x86/Formats/Asar.32.dll,225280,a32cc411a018d1816af097b2f26bfef7
+bin/x86/Formats/eDecoder.32.dll,563712,7e2b4b2778d4ed1aadeccc3c931c3449
+bin/x86/Formats/Iso7z.32.dll,1023488,4fe3f52435788ca28b5b6b6739d62382
+bin/x86/Formats/Py7z.32.dll,232960,aec18967438f1708e00cc987ccb0f2cc

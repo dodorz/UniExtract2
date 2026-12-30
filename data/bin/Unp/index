@@ -1,0 +1,11 @@
+bin/Unp/Bzip2_1.unp,8192,597c7719fd2ff2cff3cb1035835d839c
+bin/Unp/Bzip2_2.unp,16896,48e026777a099dc89cb0e8af1f3cc246
+bin/Unp/Bzip2_3.unp,6144,e74381a548b097bda44ee0e00128f2ca
+bin/Unp/Eschalon.unp,4096,07e34cd31ea62d1dd5ac6d1bf348d5b4
+bin/Unp/Gentee.unp,4096,ec0916e9019510267fa576a4b86c3ddc
+bin/Unp/inflate1.unp,9216,c12b4723756b2247d262102a55cf8c97
+bin/Unp/inflate2.unp,15872,c53553075b0370300e9d62111b3c41e0
+bin/Unp/inflate3.unp,8192,1d733598f32b8fbcc23c6b8f4588ec38
+bin/Unp/lzma.unp,4608,d16af1252da48f7202597e51c345849c
+bin/Unp/pkware.unp,5120,e19e63eacee9681c7fc83d17ecbc74be
+bin/Unp/vise.unp,8704,7d0c61f8aa31a86a973a75b29595f73d

@@ -1,0 +1,8 @@
+bin/lessmsi/LessIO.dll,19968,fb09bdfac5810906b0ee004d451d515f
+bin/lessmsi/lessmsi.core.dll,30720,e5fffebfa1c7d9fd847395f4e500320a
+bin/lessmsi/lessmsi.exe,30208,7858c59cf3cb5d8470bdc5a8ecd081ba
+bin/lessmsi/lessmsi.exe.config,176,6460dd1a8e8038e0ee73f61ecbfb8acc
+bin/lessmsi/libmspackn.dll,13312,8f2487aeeddd6f2bf2ef3a9d8de44b3f
+bin/lessmsi/mspack.dll,167936,5806eaae01f485c00bf9680b8aff5786
+bin/lessmsi/wix.dll,1015808,767aaa082df2bb8bb05dc2493537efb9
+bin/lessmsi/wixcab.dll,188416,28b176df55725f51589138cc1e3b41c3
