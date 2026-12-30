@@ -10,3 +10,6 @@ bin/
 /docs/third-party/
 /support/Icons/cascading.jpg
 /support/Icons/simple.jpg
+
+# C/WinAPI port build output
+/build/
