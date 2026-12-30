@@ -1,0 +1,42 @@
+# Nightly update channel: builds the program + update site from master and
+# publishes it to https://dodorz.github.io/UniExtract2/nightly/ (the URL UniExtract
+# uses when 'Install beta updates' is enabled).
+#
+# Repo settings requirement: Pages must be configured to deploy from the 'gh-pages'
+# branch (root). Both channel workflows deploy into the same branch with keep_files,
+# so data/ (stable) and nightly/ coexist.
+
+name: nightly update site
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '0 18 * * *' # daily, UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install AutoIt
+        shell: pwsh
+        run: choco install autoit -y --no-progress
+
+      - name: Build update tree
+        shell: pwsh
+        run: ./tools/build-update.ps1 -Channel nightly -OutDir ./_site
+
+      - name: Deploy to gh-pages (nightly/)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./_site
+          keep_files: true
+          commit_message: 'nightly update site (${{ github.sha }})'

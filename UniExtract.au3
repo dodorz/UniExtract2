@@ -75,12 +75,11 @@ Const $title = $name & " " & $sVersion
 Const $sUrlWebsiteOriginal = "https://www.legroom.net/software/uniextract"
 Const $sUrlWebsite = "https://github.com/dodorz/UniExtract2" ; fork: upstream project page was https://bioruebe.com/dev/uniextract
 Const $sUrlGithub = "https://github.com/dodorz/UniExtract2"
-Const $sUrlUpdateStable = "https://update.bioruebe.com/uniextract/data/"
-Const $sUrlUpdateNightly = "https://update.bioruebe.com/uniextract/nightly/"
-Const $sUrlGetUrl = "https://update.bioruebe.com/uniextract/geturl.php?q="
-Const $sUrlFeedback = "https://support.bioruebe.com/uniextract/upload.php"
-Const $sUrlStats = "https://stat.bioruebe.com/uniextract/stats.php?a="
-Const $sUrlPrivacyPolicy = "https://bioruebe.com/dev/uniextract/privacypolicy"
+Const $sUrlUpdateStable = "https://dodorz.github.io/UniExtract2/data/" ; fork: GitHub Pages replaces update.bioruebe.com
+Const $sUrlUpdateNightly = "https://dodorz.github.io/UniExtract2/nightly/" ; fork
+Const $sUrlGetUrl = "https://dodorz.github.io/UniExtract2/geturl/" ; fork: static lookup files replace the geturl.php redirect service
+; fork: removed $sUrlFeedback/$sUrlStats/$sUrlPrivacyPolicy - the upstream feedback upload and usage statistics
+; services are not available to this fork; feedback now goes to the GitHub issue tracker (GUI_ReportIssue)
 ; fork: removed $sUrlCommandLineHelp - the upstream link to docs/COMMAND-LINE.md was a dead link (file never existed in the upstream repo)
 Const $bindir = @ScriptDir & "\bin\"
 Const $langdir = @ScriptDir & "\lang\"
@@ -157,9 +156,7 @@ Global $addassocenabled = 0
 Global $addassocallusers = 0
 Global $addassoc = ""
 Global $sOptGuid = ""
-Global $bOptAskForFeedback = 1
 Global $bOptCreateLog = 0
-Global $bOptSendStats = 1
 Global $bOptNightlyUpdates = 0
 Global $iCleanup = $OPTION_MOVE
 Global $bOptLockOutputDirectory = 0
@@ -188,10 +185,10 @@ Global $gaDropFiles[1], $aFiletype[0][2], $queueArray[0], $aTridDefinitions[0][0
 Global $guimain = False, $keepopenitem, $topmostitem, $showitem, $clearitem, $logitem, $silentitem, $GUI_Main_Extract, $GUI_Main_Scan, $filecont
 Global $dircont, $GUI_Main_Lock, $GUI_Main_Ok, $BatchBut, $dirbut, $iGuiMainWidth, $iGuiMainHeight, $GUI_Main_Destination_Label
 Global $langselect, $IntervalCont, $idOptDeleteAdditionalFiles, $idOptCheckFreeSpace, $unicodecheckopt, $appendextopt, $NoBoxOpt, $GameModeOpt
-Global $OpenOutDirOpt, $FeedbackPromptOpt, $StoreGUIPositionOpt, $UsageStatsOpt, $LogOpt, $VideoTrackOpt, $historyopt, $idOptBetaUpdates
+Global $OpenOutDirOpt, $StoreGUIPositionOpt, $LogOpt, $VideoTrackOpt, $historyopt, $idOptBetaUpdates
 Global $idOptOpenOutDir, $idOptRememberGuiSizePosition, $idOptNoStatusBox, $idOptGameMode, $idOptExtractVideo, $idOptWarnExecute, $idOptCreateLog
-Global $idOptFeedbackPrompt, $idOptSendStats, $idOptNoTrayIcon, $CM_Checkbox, $CM_GUI, $CM_Checkbox_enabled, $CM_Checkbox_allusers, $CM_Simple_Radio
-Global $CM_Cascading_Radio, $CM_Picture, $CM_Checkbox_add, $CM_Checkbox_allusers2, $CM_add_input, $FB_GUI
+Global $idOptNoTrayIcon, $CM_Checkbox, $CM_GUI, $CM_Checkbox_enabled, $CM_Checkbox_allusers, $CM_Simple_Radio
+Global $CM_Cascading_Radio, $CM_Picture, $CM_Checkbox_add, $CM_Checkbox_allusers2, $CM_add_input
 Global $FS_GUI = False, $FS_Section, $FS_Text, $FS_Next, $FS_Prev, $FS_Button, $FS_Progress, $page, $FS_Sections, $FS_Texts
 
 ; Check if OS is 64 bit version
@@ -602,7 +599,6 @@ Func ParseCommandLine()
 
 	If _ArraySearch($cmdline, "/silent") > -1 Then $silentmode = True
 	If _ArraySearch($cmdline, "/nolog") > -1 Then $bOptCreateLog = False
-	If _ArraySearch($cmdline, "/nostats") > -1 Then $bOptSendStats = False
 
 	If $cmdline[1] = "/help" Or $cmdline[1] = "/?" Or $cmdline[1] = "-h" Or $cmdline[1] = "/h" Or $cmdline[1] = "-?" Or $cmdline[1] = "--help" Then
 		terminate($STATUS_SYNTAX)
@@ -749,9 +745,7 @@ Func ReadPrefs()
 
 	LoadPref("keepoutputdir", $bOptLockOutputDirectory)
 	LoadPref("keepopen", $bOptKeepOpen)
-	LoadPref("feedbackprompt", $bOptAskForFeedback)
 	LoadPref("log", $bOptCreateLog)
-	LoadPref("sendstats", $bOptSendStats)
 	LoadPref("extract", $extract)
 	LoadPref("unicodecheck", $checkUnicode)
 	LoadPref("extractvideotrack", $bOptExtractVideo)
@@ -806,9 +800,7 @@ Func WritePrefs()
 	SavePref('deletesourcefile', $eOptDeleteSourceFile)
 	SavePref('freespacecheck', $bOptCheckFreeSpace)
 	SavePref('unicodecheck', $checkUnicode)
-	SavePref('feedbackprompt', $bOptAskForFeedback)
 	SavePref('log', $bOptCreateLog)
-	SavePref('sendstats', $bOptSendStats)
 	SavePref("extractvideotrack", $bOptExtractVideo)
 	SavePref('storeguiposition', $bOptRememberGuiSizePosition)
 	SavePref('updateinterval', $iOptUpdateInterval)
@@ -4227,7 +4219,7 @@ Func terminate($status, $fname = '', $arctype = '', $arcdisp = '')
 	; Delete empty output directory if failed
 	If $createdir And $status <> $STATUS_SUCCESS And DirGetSize($outdir) = 0 Then DirRemove($outdir, 1)
 
-	If ($exitcode == 1 Or $exitcode == 3 Or $exitcode == 4 Or $exitcode == 12) And $fileext <> "dll" Then GUI_Feedback_Prompt()
+	; fork: removed GUI_Feedback_Prompt() - feedback upload service removed
 
 	Cout("Terminating - Status: " & $status)
 
@@ -4691,27 +4683,6 @@ Func _GetExtProperty($sPath, $iProp = -1)
     EndIf
 EndFunc
 
-; Compress with zlib
-; Based on https://www.autoitscript.com/forum/topic/87284-zlib-udf
-Func _Zlib_Compress($Data)
-	If Not IsBinary($Data) Then $Data = StringToBinary($Data, 4)
-	Local Const $iCompression = 9
-	Local $hDll = DllOpen($bindir & "zlib1.dll")
-	If @error Then Return SetError(1)
-
-	Local $aInput = DllStructCreate("byte[" & BinaryLen($Data) + 1 & "]")
-	DllStructSetData($aInput, 1, $Data)
-
-	Local $aOutput = DllStructCreate("byte[" & Round(BinaryLen($Data) * 1.0001) + 12 & "]")
-
-	Local $ret = DllCall($hDll, "int:cdecl", "compress2", "ptr", DllStructGetPtr($aOutput), "long*", DllStructGetSize($aOutput), "ptr", DllStructGetPtr($aInput), "long", DllStructGetSize($aInput), "int", $iCompression)
-	If $ret[0] <> 0 Then Return $ret[0]
-
-	Local $ret2 = DllStructGetData(DllStructCreate("byte[" & $ret[2] & "]", DllStructGetPtr($aOutput)), 1)
-
-	DllClose($hDll)
-	Return $ret2
-EndFunc
 
 ; Decode Base64
 ; #FUNCTION# ====================================================================================================================
@@ -4759,10 +4730,6 @@ Func _Base64Decode($sInput, $hDll = 0, $eEncoding = $SB_UTF16LE)
     Return BinaryToString($bData, $eEncoding)
 EndFunc
 
-; Error handler for COM objects, currently used for sending feedback
-Func _ComErrorHandler($oError)
-	Global $sComError = $oError.description & "(0x" & Hex($oError.number) & ") in " & $oError.source
-EndFunc
 
 ; Write full debug output to log file
 Func SaveLog($status)
@@ -5369,11 +5336,14 @@ Func OpenURL($sURL, $hParent = 0)
 	If @error Then InputBox($title, t('OPEN_URL_FAILED'), $sURL, "", -1, -1, Default, Default, 0, $hParent)
 EndFunc
 
-; Send usage statistics if enabled in options
+; Send usage statistics - REMOVED in this fork (the upstream statistics service is unavailable); kept as a no-op so existing call sites remain valid
 Func SendStats($a, $sResult = 1)
-	If Not $bOptSendStats Then Return
+	Return
+EndFunc
 
-	InetRead(Cout($sUrlStats & $a & "&r=" & $sResult & "&id=" & $sOptGuid & "&v=" & $sVersion), 1)
+; Open the GitHub issue tracker (fork: replaces the removed feedback upload service)
+Func GUI_ReportIssue()
+	OpenURL("https://github.com/dodorz/UniExtract2/issues/new/choose")
 EndFunc
 
 ; Check for new version
@@ -5950,7 +5920,7 @@ Func CreateGUI()
 	GUICtrlSetOnEvent($contextitem, "GUI_ContextMenu")
 	GUICtrlSetOnEvent($prefsitem, "GUI_Prefs")
 	GUICtrlSetOnEvent($pluginsitem, "GUI_Plugins")
-	GUICtrlSetOnEvent($feedbackitem, "GUI_Feedback")
+	GUICtrlSetOnEvent($feedbackitem, "GUI_ReportIssue")
 	GUICtrlSetOnEvent($firststartitem, "GUI_FirstStart")
 	GUICtrlSetOnEvent($updateitem, "CheckUpdate")
 	GUICtrlSetOnEvent($webitem, "GUI_Website_Original")
@@ -6424,8 +6394,6 @@ Func GUI_Prefs()
 	Global $unicodecheckopt = _GUICtrlCreateCheckbox('PREFS_CHECK_UNICODE_LABEL', $checkUnicode, $iPosX, $iPosY, $iControlWidth)
 	Global $appendextopt = _GUICtrlCreateCheckbox('PREFS_APPEND_EXT_LABEL', $appendext, $iPosX, $iPosY, $iControlWidth)
 	Global $idOptCreateLog = _GUICtrlCreateCheckbox('PREFS_LOG_LABEL', $bOptCreateLog, $iPosX, $iPosY, $iControlWidth)
-	Global $idOptFeedbackPrompt = _GUICtrlCreateCheckbox('PREFS_FEEDBACK_PROMPT_LABEL', $bOptAskForFeedback == 1, $iPosX, $iPosY, $iControlWidth, 20, $BS_AUTO3STATE)
-	Global $idOptSendStats = _GUICtrlCreateCheckbox('PREFS_SEND_STATS_LABEL', $bOptSendStats, $iPosX, $iPosY, $iControlWidth)
 	Global $idOptBetaUpdates = _GUICtrlCreateCheckbox('PREFS_BETA_UPDATES_LABEL', $bOptNightlyUpdates, $iPosX, $iPosY, $iControlWidth)
 	GUICtrlCreateGroup("", -99, -99, 1, 1)
 
@@ -6440,15 +6408,12 @@ Func GUI_Prefs()
 	GUICtrlSetTip($unicodecheckopt, t('PREFS_CHECK_UNICODE_TOOLTIP'))
 	GUICtrlSetTip($appendextopt, t('PREFS_APPEND_EXT_TOOLTIP'))
 	GUICtrlSetTip($idOptGameMode, t('PREFS_HIDE_STATUS_FULLSCREEN_TOOLTIP'))
-	GUICtrlSetTip($idOptFeedbackPrompt, t('PREFS_FEEDBACK_PROMPT_TOOLTIP'))
-	GUICtrlSetTip($idOptSendStats, t('PREFS_SEND_STATS_TOOLTIP'))
 	GUICtrlSetTip($idOptExtractVideo, t('PREFS_VIDEOTRACK_TOOLTIP'))
 	GUICtrlSetTip($idOptDeleteSourceFile[$OPTION_ASK], t('PREFS_SOURCE_FILES_OPT_KEEP_TOOLTIP'))
 	GUICtrlSetTip($idOptDeleteAdditionalFiles, t('PREFS_DELETE_ADDITIONAL_FILES_TOOLTIP', t('DIR_ADDITIONAL_FILES')))
 
 	; Set properties
 	GUICtrlSetState($idOk, $GUI_DEFBUTTON)
-	If $bOptAskForFeedback == 2 Then GUICtrlSetState($idOptFeedbackPrompt, $GUI_INDETERMINATE)
 	If $iCleanup == $OPTION_DELETE Then GUICtrlSetState($idOptDeleteAdditionalFiles, $GUI_CHECKED)
 
 	; Update interval
@@ -6524,19 +6489,10 @@ Func GUI_Prefs_OK()
 	$appendext = Number(_IsChecked($appendextopt))
 	$bOptHideStatusBoxIfFullscreen = Number(_IsChecked($idOptGameMode))
 	$bOptOpenOutDir = Number(_IsChecked($idOptOpenOutDir))
-	$bOptAskForFeedback = Number(GUICtrlRead($idOptFeedbackPrompt))
-	If $bOptAskForFeedback > 2 Then $bOptAskForFeedback = 0
 	$bOptCreateLog = Number(_IsChecked($idOptCreateLog))
 	$bOptExtractVideo = Number(_IsChecked($idOptExtractVideo))
 	$bOptRememberGuiSizePosition = Number(_IsChecked($idOptRememberGuiSizePosition))
 	$iCleanup = _IsChecked($idOptDeleteAdditionalFiles)? $OPTION_DELETE: $OPTION_MOVE
-
-	$tmp = Number(_IsChecked($idOptSendStats))
-	If $bOptSendStats <> $tmp Then
-		If Not $tmp Then SendStats("DisableStats")
-		$bOptSendStats = $tmp
-		If $bOptSendStats Then SendStats("EnableStats")
-	EndIf
 
 	$tmp = Number(_IsChecked($idOptBetaUpdates))
 	Local $bUpdate = Not ($bOptNightlyUpdates == $tmp)
@@ -6759,229 +6715,10 @@ Func GUI_Drop_Parse($sFile = $file)
 	EndIf
 EndFunc
 
-; Create Feedback GUI
-Func GUI_Feedback()
-	Local Const $iWidth = 402, $iHeight = 508
 
-	; Attach input file information
-	If $file Then
-		If Not $isexe Then Cout("--------------------------------------------------File dump--------------------------------------------------" & _
-								 @CRLF & _HexDump($file, 1024))
-		Cout("------------------------------------------------File metadata------------------------------------------------" & _
-			  @CRLF & _ArrayToString(_GetExtProperty($file), @CRLF))
-		Global $bOptAskForFeedback = 0
-	EndIf
 
-	Global $FB_GUI = GUICreate(t('FEEDBACK_TITLE_LABEL'), $iWidth, $iHeight, -1, -1, BitOR($WS_SIZEBOX, $WS_SYSMENU), -1, $guimain)
-	_GuiSetColor()
 
-	Local $idLabel = GUICtrlCreateLabel(t('FEEDBACK_SYSINFO_LABEL'), 8, 8, 384, 17)
-	Local $FB_SysCont = GUICtrlCreateInput(@OSVersion & " " & @OSArch & (@OSServicePack = ""? "": " " & @OSServicePack) & ", Lang: " & @OSLang & ", UE: " & $language, 8, 24, 385, 21, $ES_READONLY)
 
-	GUICtrlCreateLabel(t('FEEDBACK_OUTPUT_LABEL'), 8, 56, 384, 17)
-	Local $FB_OutputCont = GUICtrlCreateEdit("", 8, 72, 385, 161, BitOR($ES_AUTOVSCROLL, $ES_AUTOHSCROLL, $ES_WANTRETURN, $WS_VSCROLL))
-	GUICtrlSetData(-1, $sFullLog)
-
-	GUICtrlCreateLabel(t('FEEDBACK_MESSAGE_LABEL'), 8, 248, 384, 17)
-	Local $FB_MessageCont = GUICtrlCreateEdit("", 8, 264, 385, 169, BitOR($ES_AUTOVSCROLL, $ES_WANTRETURN, $WS_VSCROLL))
-
-	Local $idPrivacyPolicyCheckbox = GUICtrlCreateCheckbox(t('FEEDBACK_PRIVACY_ACCEPT_LABEL'), 8, 442, 217, 17)
-	Local $idPrivacyPolicyLink = GUICtrlCreateLabel(t('FEEDBACK_PRIVACY_VIEW_LABEL'), 246, 444, 147, 17, $SS_RIGHT)
-	_GuiCtrlLinkFormat()
-
-	Local $idSend = GUICtrlCreateButton(t('SEND_BUT'), 111, 470, 75, 25)
-	Local $idCancel = GUICtrlCreateButton(t('CANCEL_BUT'), 215, 470, 75, 25)
-
-	_GuiSetScale($FB_GUI, $iWidth, $iHeight, $idLabel, $idCancel)
-	Local $idSelectAll = GUICtrlCreateDummy()
-
-	Local $accelKeys[1][2] = [["^a", $idSelectAll]]
-	GUISetAccelerators($accelKeys)
-	GUICtrlSetState($FB_MessageCont, $GUI_FOCUS)
-
-	; Set minimum window size
-	GUIRegisterMsg($WM_GETMINMAXINFO, "GUI_WM_GETMINMAXINFO_Feedback")
-	GUISetState(@SW_SHOW)
-
-	; Warn if UniExtract is outdated
-	GUICtrlSetState($idSend, $GUI_DISABLE)
-	Local $aReturn = _UpdateGetIndex("", True)
-	If IsArray($aReturn) And (($aReturn[0])[1] <> FileGetSize($sUniExtract) Or FileGetMD5($sUniExtract) <> ($aReturn[0])[2]) Then GUI_Feedback_Outdated()
-	GUICtrlSetState($idSend, $GUI_ENABLE)
-	Opt("GUIOnEventMode", 0)
-
-	While True
-		Switch GUIGetMsg()
-			Case $idSend
-				If _IsChecked($idPrivacyPolicyCheckbox) Then
-					GUICtrlSetState($idSend, $GUI_DISABLE)
-					If GUI_Feedback_Send(GUICtrlRead($FB_SysCont), $file, GUICtrlRead($FB_OutputCont), GUICtrlRead($FB_MessageCont)) Then ExitLoop
-					GUICtrlSetState($idSend, $GUI_ENABLE)
-				Else
-					MsgBox($iTopmost + 48, $name, t('FEEDBACK_PRIVACY_NOT_ACCETPED'))
-				EndIf
-			Case $GUI_EVENT_CLOSE, $idCancel
-				ExitLoop
-			Case $idPrivacyPolicyLink
-				ShellExecute($sUrlPrivacyPolicy)
-			Case $idSelectAll
-				GUI_Edit_SelectAll()
-		EndSwitch
-	WEnd
-
-	GUIDelete($FB_GUI)
-	Opt("GUIOnEventMode", 1)
-EndFunc
-
-; Display warning when using an outdated version of UniExtract
-Func GUI_Feedback_Outdated()
-	Local Const $iWidth = 416, $iHeight = 156
-	Opt("GUIOnEventMode", 0)
-
-	Local $hGui = GUICreate($name, $iWidth, $iHeight, -1, -1, $GUI_SS_DEFAULT_GUI, -1, $FB_GUI)
-	_GuiSetColor()
-	Local $idLabel = GUICtrlCreateLabel(t('FEEDBACK_OUTDATED'), 72, 20, 330, 113)
-	_GUICtrlCreatePic($sLogoFile, 8, 20, 49, 49)
-	Local $idInstall = GUICtrlCreateButton(t('UPDATE_ACTION_INSTALL'), 194, 120, 123, 25)
-	Local $idContinue = GUICtrlCreateButton(t('CONTINUE_BUT'), 332, 120, 75, 25)
-	_GuiSetScale($hGui, $iWidth, $iHeight, $idLabel, $idContinue)
-	GUISetState(@SW_SHOW)
-	SendStats("FeedbackOutdated")
-
-	While True
-		Switch GUIGetMsg()
-			Case $GUI_EVENT_CLOSE, $idContinue
-				ExitLoop
-			Case $idInstall
-				GUIDelete($hGui)
-				Opt("GUIOnEventMode", 1)
-				Return CheckUpdate($UPDATEMSG_FOUND_ONLY)
-		EndSwitch
-	WEnd
-
-	GUIDelete($hGui)
-	Opt("GUIOnEventMode", 1)
-EndFunc
-
-; Exit feedback GUI if OK clicked
-Func GUI_Feedback_Send($FB_Sys, $FB_File, $FB_Output, $FB_Message)
-	If $FB_File = "" And $FB_Output = "" And $FB_Message = "" Then Return MsgBox($iTopmost + 16, $name, t('FEEDBACK_EMPTY'))
-
-	GUISetState(@SW_HIDE, $FB_GUI)
-	If $guimain Then GUISetState(@SW_HIDE, $guimain)
-	_CreateTrayMessageBox(t('SENDING_FEEDBACK'))
-
-	Local $FB_Text = $name & " Feedback v" & $sVersion & " (" & FileGetVersion($sUniExtract, "Timestamp") & ")" & @CRLF & _
-			"----------------------------------------------------------------------------------------------------" & _
-			 @CRLF & @CRLF & "System Information: " & $title & ", " & $FB_Sys & @CRLF & @CRLF & "Sample file: " & _
-			 $FB_File & @CRLF & "File size: " & $sFileSize & @CRLF & "File hash: " & FileGetMD5($file) & @CRLF & _
-			 @CRLF & "File type: " & _FiletypeGet(False) & @CRLF & @CRLF & "Message: " & $FB_Message & @CRLF & @CRLF & _
-			"----------------------------------------------------------------------------------------------------" _
-			 & @CRLF & @CRLF & "Output:" & @CRLF & $FB_Output & @CRLF & @CRLF & _
-			"----------------------------------------------------------------------------------------------------" _
-			 & @CRLF & "Sent by: " & @CRLF & $sOptGuid
-
-	Const $boundary = "--UniExtractLog"
-	Local $iSize = BinaryLen(StringToBinary($FB_Text))
-	Const $bUseGzip = StringInStr($language, "Chinese") Or $language = "Japanese" Or $iSize > 1024 * 1024
-
-	If $bUseGzip Then
-		$FB_Text = 'Content-Type: gzip' & @CRLF & @CRLF & StringTrimLeft(String(_Zlib_Compress($FB_Text)), 2)
-	Else
-		$FB_Text = 'Content-Type: text/plain' & @CRLF & @CRLF & $FB_Text
-	EndIf
-
-	Local $sData = $boundary & @CRLF & 'Content-Disposition: form-data; name="file"; filename="UE_Feedback"' & @CRLF & $FB_Text & @CRLF & _
-				   $boundary & @CRLF & 'Content-Disposition: form-data; name="id"' & @CRLF & @CRLF & $sOptGuid & @CRLF & $boundary & '--'
-	Local $sResponse = 0
-
-	Local $http = ObjCreate("winhttp.winhttprequest.5.1")
-	If @error Then
-		_DeleteTrayMessageBox()
-		Return GUI_Feedback_Error("Failed to create winhttp object")
-	Else
-		Global $sComError = 0
-		ObjEvent("AutoIt.Error", "_ComErrorHandler")
-
-		$http.Open("POST", $sUrlFeedback, False)
-		$http.SetRequestHeader("Content-Type", "multipart/form-data; boundary=" & StringTrimLeft($boundary, 2))
-
-		; Debug only: use MITM proxy to see raw HTTP data
-;~ 		$http.SetProxy(2, "127.0.0.1:8080", "")
-;~ 		$http.Option(4) = 0x3300
-
-		Cout("Sending feedback (" & ($bUseGzip? "gzip": "plain") & " @ " & Round($iSize / 1024, 2) & "kb/" & Round(BinaryLen(StringToBinary($FB_Text)) / 1024, 2) & "kb)")
-		$http.Send($sData)
-		$http.WaitForResponse()
-		$sResponse = $http.ResponseText()
-	EndIf
-
-	_DeleteTrayMessageBox()
-
-	If $sResponse = "1" Then
-		Cout("Feedback successfully sent")
-		GUIDelete($FB_GUI)
-		MsgBox($iTopmost, $title, t('FEEDBACK_SUCCESS'))
-	Else
-		Return GUI_Feedback_Error($sComError == 0? "Invalid response from server": $sComError)
-	EndIf
-
-	GUISetState(@SW_SHOW, $guimain)
-	Return True
-EndFunc
-
-; Display error message if sending feedback failed
-Func GUI_Feedback_Error($sError)
-	Cout("Error sending feedback: " & $sError)
-	MsgBox($iTopmost + 16, $title, t('FEEDBACK_ERROR', $sError))
-
-	GUISetState(@SW_SHOW, $FB_GUI)
-	GUISetState(@SW_SHOW, $guimain)
-
-	Return False
-EndFunc
-
-; Ask for feedback
-Func GUI_Feedback_Prompt()
-	If Not ($bOptAskForFeedback And $extract) Or $silentmode Then Return
-	If $bOptAskForFeedback == 2 Then Return GUI_Feedback()
-
-	Local Const $iWidth = 416, $iHeight = 176
-	Opt("GUIOnEventMode", 0)
-	Local $hGui = GUICreate($name, $iWidth, $iHeight, -1, -1, $GUI_SS_DEFAULT_GUI)
-	_GuiSetColor()
-	Local $idLabel = GUICtrlCreateLabel(t('FEEDBACK_PROMPT'), 72, 20, 330, 111)
-	Local $idYes = GUICtrlCreateButton(t('YES_BUT'), 242, 142, 75, 25)
-	Local $idNo = GUICtrlCreateButton(t('NO_BUT'), 332, 142, 75, 25)
-	_GUICtrlCreatePic($sLogoFile, 8, 20, 49, 49)
-	Local $idRemember = GUICtrlCreateCheckbox(t('CHECKBOX_REMEMBER'), 12, 148, 217, 17)
-	_GuiSetScale($hGui, $iWidth, $iHeight, $idLabel, $idRemember)
-	GUISetState(@SW_SHOW)
-
-	While True
-		Switch GUIGetMsg()
-			Case $GUI_EVENT_CLOSE
-				ExitLoop
-			Case $idYes
-				If _IsChecked($idRemember) Then
-					$bOptAskForFeedback = 2
-					SavePref("feedbackprompt", $bOptAskForFeedback)
-				EndIf
-				GUIDelete($hGui)
-				GUI_Feedback()
-				ExitLoop
-			Case $idNo
-				If _IsChecked($idRemember) Then
-					$bOptAskForFeedback = 0
-					SavePref("feedbackprompt", $bOptAskForFeedback)
-				EndIf
-				ExitLoop
-		EndSwitch
-	WEnd
-
-	GUIDelete($hGui)
-	Opt("GUIOnEventMode", 1)
-EndFunc
 
 ; Due to a bug in the Windows API, ctrl+a does not work for edit controls
 ; Workaround by Zedna (http://www.autoitscript.com/forum/topic/97473-hotkey-ctrla-for-select-all-in-the-selected-edit-box/#entry937287)
@@ -7014,13 +6751,6 @@ Func GUI_WM_GETMINMAXINFO_Main($hwnd, $Msg, $wParam, $lParam)
     ;DllStructSetData($tagMaxinfo, 10, 160) ; max Y
 EndFunc
 
-; Set minimal size of feedback GUI
-Func GUI_WM_GETMINMAXINFO_Feedback($hWnd, $Msg, $wParam, $lParam)
-	#forceref $hWnd, $Msg, $wParam, $lParam
-	Local $tagMaxinfo = DllStructCreate("int;int;int;int;int;int;int;int;int;int", $lParam)
-	DllStructSetData($tagMaxinfo, 7, 400) ; min width
-	DllStructSetData($tagMaxinfo, 8, 500) ; min height
-EndFunc
 
 ; Tooltip does not work for disabled controls, so here's a workaround
 Func GUI_Create_Tooltip($hGui, $hWnd, $sMsg)
@@ -7482,10 +7212,8 @@ Func GUI_CommandLineHelp()
 	GUICtrlCreateLabel(t('HELP_ARGUMENTS'), 18, 108, 200, 17)
 	GUICtrlCreateEdit($sText, 18, 126, 523, 199, BitOR($ES_AUTOVSCROLL, $ES_READONLY, $ES_WANTRETURN, $WS_VSCROLL))
 	GUICtrlCreateLabel(t('HELP_EXAMPLE_TITLE'), 18, 336, 200, 17)
-	GUICtrlCreateInput(t('HELP_EXAMPLE', @ScriptName), 18, 354, 523, 21, BitOR($GUI_SS_DEFAULT_INPUT,$ES_READONLY))
-	Local $idLink = GUICtrlCreateLabel(t('HELP_DOCS_LINK'), 18, 396, 250, 17)
-	_GuiCtrlLinkFormat(8)
-	_GuiSetScale($hGui, $iWidth, $iHeight, $idClose, $idLink)
+	Local $idExample = GUICtrlCreateInput(t('HELP_EXAMPLE', @ScriptName), 18, 354, 523, 21, BitOR($GUI_SS_DEFAULT_INPUT,$ES_READONLY))
+	_GuiSetScale($hGui, $iWidth, $iHeight, $idClose, $idExample)
 	GUISetState(@SW_SHOW)
 
 	While 1
@@ -7493,8 +7221,6 @@ Func GUI_CommandLineHelp()
 		Switch $nMsg
 			Case $GUI_EVENT_CLOSE, $idClose
 				ExitLoop
-			Case $idLink
-				ShellExecute($sUrlCommandLineHelp)
 		EndSwitch
 	WEnd
 
@@ -7678,7 +7404,7 @@ Func GUI_Error_WithFeedbackButton($sTitle, $sText)
 				ExitLoop
 			Case $idFeedback
 				GUIDelete($hGui)
-				GUI_Feedback()
+				GUI_ReportIssue()
 				ExitLoop
 		EndSwitch
 	WEnd
@@ -7733,7 +7459,7 @@ Func GUI_Error_UnknownExt()
 				ClipPut($iLen < 1? $sFileType: StringMid($sFileType, $aReturn[0], $iLen + 1))
 			Case $idFeedback
 				GUIDelete($hGui)
-				GUI_Feedback()
+				GUI_ReportIssue()
 				ExitLoop
 			Case $idImage
 				Run($exeinfope & ' "' & $file & '"', $filedir)
@@ -7855,7 +7581,7 @@ Func GUI_Plugins($hParent = 0, $sSelection = 0)
 				If $current == -1 Then ContinueLoop
 				GUICtrlSetState($GUI_Plugins_Download, $GUI_DISABLE)
 				Cout("Download clicked for plugin " & $aPluginInfo[$current][1])
-				OpenURL($sUrlGetUrl & $aPluginInfo[$current][1])
+				OpenURL($sUrlGetUrl & $aPluginInfo[$current][1] & ".html") ; fork: static redirect pages (upstream: geturl.php redirect)
 				GUICtrlSetState($GUI_Plugins_Download, $GUI_ENABLE)
 		EndSwitch
 	WEnd

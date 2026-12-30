@@ -9,6 +9,10 @@
     UnRAR "Cannot find volume"; TrID scan-only mode now uses -e (-v changed meaning in TrID 2.48);
     CheckLessmsi uses lessmsi 2.x "l -t File" syntax
   Added ecm.ini definition (unecm support) from upstream deploy data
+  Replaced the upstream update infrastructure with GitHub (see .github/workflows + tools/build-update.ps1):
+    file distribution (update.bioruebe.com data//nightly) -> GitHub Pages with identical index format;
+    geturl.php redirects -> static lookup files (ffmpeg URLs from BtbN builds, plugin redirect pages);
+    removed the feedback upload and usage statistics services (feedback now opens the GitHub issue tracker)
 
 2.0.0 RC 4 (2023):
   Added support for more Smart Install Maker installers using simdec

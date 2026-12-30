@@ -2,7 +2,8 @@
   "updated": "2026-12-29",
   "notes": "Upstream helper binary upgrades for the dodorz/UniExtract2 fork. Paths are relative to the repository root. All URLs point to official vendor sites or official GitHub release assets.",
   "base": {
-    "url": "https://update.bioruebe.com/uniextract/data/"
+    "url": "https://update.bioruebe.com/uniextract/data/",
+    "note": "fork: baseline still comes from the ORIGINAL upstream server (the GitHub Pages site built by tools/build-update.ps1 serves this exact tree after upgrades; if the upstream server ever goes offline, switch this url to https://dodorz.github.io/UniExtract2/data/)"
   },
   "upgrades": [
     {

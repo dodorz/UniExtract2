@@ -1,0 +1,50 @@
+# Stable update channel: triggered by version tags (v*). Compiles the program,
+# publishes the update tree to https://dodorz.github.io/UniExtract2/data/ and
+# creates a GitHub release with a full portable zip.
+#
+# Repo settings requirement: Pages must be configured to deploy from the 'gh-pages'
+# branch (root).
+
+name: stable release / update site
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  build-and-deploy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install AutoIt
+        shell: pwsh
+        run: choco install autoit -y --no-progress
+
+      - name: Build update tree
+        shell: pwsh
+        run: ./tools/build-update.ps1 -Channel data -OutDir ./_site
+
+      - name: Package portable zip
+        shell: pwsh
+        run: Compress-Archive -Path ./_site/data/* -DestinationPath ./UniExtract.zip
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Universal Extractor 2 ${{ github.ref_name }}
+          files: UniExtract.zip
+          generate_release_notes: true
+
+      - name: Deploy to gh-pages (data/)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./_site
+          keep_files: true
+          commit_message: 'stable update site (${{ github.ref_name }})'

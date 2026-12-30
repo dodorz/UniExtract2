@@ -24,9 +24,9 @@
 #include <Inet.au3>
 
 Const $sUpdaterTitle = "Universal Extractor Updater"
-Const $sMainUpdateURL = "https://update.bioruebe.com/uniextract/data/UniExtract.exe"
-Const $sMainNighlyUpdateURL = "https://update.bioruebe.com/uniextract/nightly/UniExtract.exe"
-Const $sGetLinkURL = "https://update.bioruebe.com/uniextract/geturl.php?q="
+Const $sMainUpdateURL = "https://dodorz.github.io/UniExtract2/data/UniExtract.exe" ; fork: GitHub Pages replaces update.bioruebe.com
+Const $sMainNighlyUpdateURL = "https://dodorz.github.io/UniExtract2/nightly/UniExtract.exe" ; fork
+Const $sGetLinkURL = "https://dodorz.github.io/UniExtract2/geturl/" ; fork: static lookup files replace the geturl.php redirect service
 Const $sUniExtract = @ScriptDir & "\UniExtract.exe"
 
 If Not FileExists($sUniExtract) Then
@@ -67,7 +67,7 @@ Func _GetFFMPEG()
 	Const $sLicenseFile = @ScriptDir & "\docs\FFmpeg_license.html"
 	Const $7z = '""' & $sOSArchDir & '7z.exe"'
 
-	$FFmpegURL = _INetGetSource($sGetLinkURL & "ffmpeg" & (StringInStr(@OSVersion, "WIN_XP")? "xp": "") & $sOSArch & "&r=0")
+	$FFmpegURL = StringStripWS(_INetGetSource($sGetLinkURL & "ffmpeg" & (StringInStr(@OSVersion, "WIN_XP")? "xp": "") & $sOSArch), 3) ; fork: static lookup file (upstream appended "&r=0" for the PHP service)
 	$return = _Download($FFmpegURL, @TempDir, False)
 	If @error Then Exit 1
 
