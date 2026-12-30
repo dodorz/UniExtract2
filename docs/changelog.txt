@@ -1,3 +1,15 @@
+2.1.0 (2026-12-29):
+  Upgraded bundled helper tools (see helper_binaries_info.txt and tools/UPDATE-REPORT.md):
+    7-Zip 19.00 -> 26.06, UnRAR 6.24 -> 7.30, TrID 2.24 -> 2.48 (PyInstaller build), TrIDDefs 2026-12,
+    MediaInfo 21.03 -> 26.12 (32-bit), SQLite 3.43.2 -> 3.55.0, Xpdf 4.03 -> 4.06, UPX 4.1.0 -> 5.3.1,
+    lessmsi 1.6.1 -> 2.12.15, unshield 1.4 -> 1.7.0, BSA Browser 1.6.5 -> 1.13.1, Champollion 1.0.6 -> 1.3.2,
+    Qt Linguist 6.5.2 -> 6.12.1, 7-Zip plugins Asar/eDecoder/Iso7z/Py7z, added innoextract 1.9
+  Added tools/update-helpers.ps1 + tools/helpers.json to manage helper binary updates
+  Adapted log evaluation to new tool output: 7-Zip "Cannot open the file as", UnRAR 7 "Incorrect password for",
+    UnRAR "Cannot find volume"; TrID scan-only mode now uses -e (-v changed meaning in TrID 2.48);
+    CheckLessmsi uses lessmsi 2.x "l -t File" syntax
+  Added ecm.ini definition (unecm support) from upstream deploy data
+
 2.0.0 RC 4 (2023):
   Added support for more Smart Install Maker installers using simdec
   Added support for more Inno Setup installers using innoextract, thanks to hgdagon

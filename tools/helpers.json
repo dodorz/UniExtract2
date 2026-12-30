@@ -1,0 +1,264 @@
+{
+  "updated": "2026-12-29",
+  "notes": "Upstream helper binary upgrades for the dodorz/UniExtract2 fork. Paths are relative to the repository root. All URLs point to official vendor sites or official GitHub release assets.",
+  "base": {
+    "url": "https://update.bioruebe.com/uniextract/data/"
+  },
+  "upgrades": [
+    {
+      "id": "7zip",
+      "name": "7-Zip",
+      "old": "19.00",
+      "version": "26.06",
+      "license": "GNU LGPL",
+      "source": "https://www.7-zip.org/",
+      "artifacts": [
+        {
+          "url": "https://www.7-zip.org/a/7z2606.exe",
+          "kind": "7z",
+          "map": [
+            { "match": "7z.exe", "to": "bin/x86/7z.exe" },
+            { "match": "7z.dll", "to": "bin/x86/7z.dll" }
+          ]
+        },
+        {
+          "url": "https://www.7-zip.org/a/7z2606-x64.exe",
+          "kind": "7z",
+          "map": [
+            { "match": "7z.exe", "to": "bin/x64/7z.exe" },
+            { "match": "7z.dll", "to": "bin/x64/7z.dll" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unrar",
+      "name": "UnRAR",
+      "old": "6.24",
+      "version": "7.30",
+      "license": "Freeware",
+      "source": "https://www.rarlab.com/download.htm",
+      "warning": "www.rarlab.com is intermittently unreachable from some networks (e.g. CN); if the download fails, keep the baseline UnRAR and retry later. The script falls back to curl.exe automatically.",
+      "artifacts": [
+        { "url": "https://www.rarlab.com/rar/unrarw64.exe", "kind": "7z", "map": [
+          { "match": "UnRAR.exe", "to": "bin/x86/UnRAR.exe" },
+          { "match": "UnRAR.exe", "to": "bin/x64/UnRAR.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "trid",
+      "name": "TrID + definitions",
+      "old": "2.24 / TrIDDefs 2022-05-28",
+      "version": "2.48 / TrIDDefs 2026-12",
+      "license": "Freeware",
+      "source": "https://mark0.net/soft-trid-e.html",
+      "warning": "trid_win64.zip now ships an Inno Setup installer containing a PyInstaller-built trid.exe plus its Python runtime; the installer is silently unpacked and the whole payload goes to bin/trid/. In v2.48 the -v switch means 'version' (was 'verbose'); use -e for extended info. Requires bin/trid/ to stay intact.",
+      "artifacts": [
+        { "url": "https://mark0.net/download/triddefs.zip", "kind": "7z", "map": [
+          { "match": "triddefs.trd", "to": "bin/triddefs.trd" },
+          { "match": "triddefs.trd", "to": "bin/trid/triddefs.trd" }
+        ] },
+        { "url": "https://mark0.net/download/trid_win64.zip", "kind": "inno", "to": "bin/trid" }
+      ]
+    },
+    {
+      "id": "mediainfo",
+      "name": "MediaInfo DLL",
+      "old": "21.03",
+      "version": "26.12",
+      "license": "MediaInfo(Lib) License",
+      "source": "https://mediaarea.net/en/MediaInfo/Download/Windows",
+      "warning": "UniExtract is a 32-bit application; the i386 build is required (the x64 DLL will not load).",
+      "artifacts": [
+        { "url": "https://mediaarea.net/download/binary/libmediainfo0/26.12/MediaInfo_DLL_26.12_Windows_i386_WithoutInstaller.7z", "kind": "7z", "map": [
+          { "match": "MediaInfo.dll", "to": "bin/MediaInfo.dll" }
+        ] }
+      ]
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite command-line tools",
+      "old": "3.43.2",
+      "version": "3.55.0",
+      "license": "Public Domain",
+      "source": "https://www.sqlite.org/download.html",
+      "artifacts": [
+        { "url": "https://www.sqlite.org/2026/sqlite-tools-win-x64-3550000.zip", "kind": "7z", "map": [
+          { "match": "sqlite3.exe", "to": "bin/sqlite3.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "xpdf",
+      "name": "Xpdf command-line tools",
+      "old": "4.03",
+      "version": "4.06",
+      "license": "GNU GPL v2/v3",
+      "source": "https://www.xpdfreader.com/download.html",
+      "artifacts": [
+        { "url": "https://dl.xpdfreader.com/xpdf-tools-win-4.06.zip", "kind": "7z", "map": [
+          { "match": "pdfdetach.exe", "to": "bin/pdfdetach.exe" },
+          { "match": "pdftohtml.exe", "to": "bin/pdftohtml.exe" },
+          { "match": "pdftopng.exe", "to": "bin/pdftopng.exe" },
+          { "match": "pdftotext.exe", "to": "bin/pdftotext.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "upx",
+      "name": "UPX",
+      "old": "4.1.0",
+      "version": "5.3.1",
+      "license": "modified GNU GPL v2+",
+      "source": "https://github.com/upx/upx/releases",
+      "artifacts": [
+        { "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip", "kind": "7z", "map": [
+          { "match": "upx.exe", "to": "bin/upx.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "lessmsi",
+      "name": "lessmsi",
+      "old": "1.6.1 mod",
+      "version": "2.12.15",
+      "license": "MIT",
+      "source": "https://github.com/activescott/lessmsi/releases",
+      "warning": "Major version jump; verify 'lessmsi x' / 'lessmsi l' CLI compatibility before production use.",
+      "artifacts": [
+        { "url": "https://github.com/activescott/lessmsi/releases/download/v2.12.15/lessmsi-v2.12.15.zip", "kind": "7z", "map": [
+          { "match": "lessmsi.exe", "to": "bin/lessmsi/lessmsi.exe" },
+          { "match": "lessmsi.exe.config", "to": "bin/lessmsi/lessmsi.exe.config" },
+          { "match": "lessmsi.core.dll", "to": "bin/lessmsi/lessmsi.core.dll" },
+          { "match": "LessIO.dll", "to": "bin/lessmsi/LessIO.dll" },
+          { "match": "libmspackn.dll", "to": "bin/lessmsi/libmspackn.dll" },
+          { "match": "mspack.dll", "to": "bin/lessmsi/mspack.dll" },
+          { "match": "wix.dll", "to": "bin/lessmsi/wix.dll" },
+          { "match": "wixcab.dll", "to": "bin/lessmsi/wixcab.dll" }
+        ] }
+      ]
+    },
+    {
+      "id": "innoextract",
+      "name": "innoextract",
+      "old": "(missing from upstream baseline)",
+      "version": "1.9",
+      "license": "zlib",
+      "source": "https://github.com/dscharrer/innoextract/releases",
+      "artifacts": [
+        { "url": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-windows.zip", "kind": "7z", "map": [
+          { "match": "innoextract.exe", "to": "bin/innoextract.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "unshield",
+      "name": "Unshield",
+      "old": "1.4.d14d2e2",
+      "version": "1.7.0",
+      "license": "MIT",
+      "source": "https://github.com/twogood/unshield/releases",
+      "artifacts": [
+        { "url": "https://github.com/twogood/unshield/releases/download/1.7.0/unshield-1.7.0-windows-x64.zip", "kind": "7z", "map": [
+          { "match": "unshield.exe", "to": "bin/unshield.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "bsab",
+      "name": "BSA Browser",
+      "old": "1.6.5",
+      "version": "1.13.1",
+      "license": "GNU GPL v3",
+      "source": "https://github.com/AlexxEG/BSA_Browser/releases",
+      "artifacts": [
+        { "url": "https://github.com/AlexxEG/BSA_Browser/releases/download/v1.13.1/BSA.Browser.Portable.7z", "kind": "7z", "map": [
+          { "match": "bsab.exe", "to": "bin/bsab.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "champollion",
+      "name": "Champollion decompiler",
+      "old": "1.0.6",
+      "version": "1.3.2",
+      "license": "GNU LGPL v3",
+      "source": "https://github.com/Orvid/Champollion/releases",
+      "artifacts": [
+        { "url": "https://github.com/Orvid/Champollion/releases/download/v1.3.2/Champollion.v1.3.2.zip", "kind": "7z", "map": [
+          { "match": "Champollion.exe", "to": "bin/Champollion.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "lconvert",
+      "name": "Qt Linguist (lconvert)",
+      "old": "6.5.2",
+      "version": "6.12.1 (20261123)",
+      "license": "GNU LGPL",
+      "source": "https://github.com/thurask/Qt-Linguist/releases",
+      "artifacts": [
+        { "url": "https://github.com/thurask/Qt-Linguist/releases/download/20261123/linguist_6.12.1.zip", "kind": "7z", "map": [
+          { "match": "lconvert.exe", "to": "bin/lconvert.exe" }
+        ] }
+      ]
+    },
+    {
+      "id": "plugin-asar",
+      "name": "7-Zip plugin: Asar7z",
+      "old": "1.3",
+      "version": "1.5",
+      "license": "Freeware*",
+      "source": "https://www.tc4shell.com/en/7zip/asar/",
+      "artifacts": [
+        { "url": "https://www.tc4shell.com/binary/Asar.zip", "kind": "7z", "map": [
+          { "match": "Asar.32.dll", "to": "bin/x86/Formats/Asar.32.dll" },
+          { "match": "Asar.64.dll", "to": "bin/x64/Formats/Asar.64.dll" }
+        ] }
+      ]
+    },
+    {
+      "id": "plugin-edecoder",
+      "name": "7-Zip plugin: eDecoder",
+      "old": "1.20.4",
+      "version": "1.20.8",
+      "license": "Freeware*",
+      "source": "https://www.tc4shell.com/en/7zip/edecoder/",
+      "artifacts": [
+        { "url": "https://www.tc4shell.com/binary/eDecoder.zip", "kind": "7z", "map": [
+          { "match": "eDecoder.32.dll", "to": "bin/x86/Formats/eDecoder.32.dll" },
+          { "match": "eDecoder.64.dll", "to": "bin/x64/Formats/eDecoder.64.dll" }
+        ] }
+      ]
+    },
+    {
+      "id": "plugin-iso7z",
+      "name": "7-Zip plugin: Iso7z",
+      "old": "1.8.4",
+      "version": "1.8.7",
+      "license": "Freeware*",
+      "source": "https://www.tc4shell.com/en/7zip/iso7z/",
+      "artifacts": [
+        { "url": "https://www.tc4shell.com/binary/Iso7z.zip", "kind": "7z", "map": [
+          { "match": "Iso7z.32.dll", "to": "bin/x86/Formats/Iso7z.32.dll" },
+          { "match": "Iso7z.64.dll", "to": "bin/x64/Formats/Iso7z.64.dll" }
+        ] }
+      ]
+    },
+    {
+      "id": "plugin-py7z",
+      "name": "7-Zip plugin: Py7z",
+      "old": "1.1",
+      "version": "1.2.1",
+      "license": "Freeware*",
+      "source": "https://www.tc4shell.com/en/7zip/py7z/",
+      "artifacts": [
+        { "url": "https://www.tc4shell.com/binary/Py7z.zip", "kind": "7z", "map": [
+          { "match": "Py7z.32.dll", "to": "bin/x86/Formats/Py7z.32.dll" },
+          { "match": "Py7z.64.dll", "to": "bin/x64/Formats/Py7z.64.dll" }
+        ] }
+      ]
+    }
+  ]
+}

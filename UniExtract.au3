@@ -252,7 +252,7 @@ Const $rpa = "unrpa.exe"
 Const $sfark = "sfarkxtc.exe"
 Const $sqlite = "sqlite3.exe"
 Const $swf = "swfextract.exe"
-Const $trid = "trid.exe"
+Const $trid = "trid\trid.exe" ; TrID 2.48+ is a PyInstaller build and requires the whole bin\trid\ directory
 Const $ttarch = "ttarchext.exe"
 Const $uharc = "UNUHARC06.EXE"
 Const $uharc04 = "UHARC04.EXE"
@@ -921,7 +921,7 @@ Func FileScan_Trid($analyze = 1)
 		EndIf
 
 	Else ; Run TrID and fetch output to include additional information about the file type
-		Local $aReturn = StringSplit(FetchStdout($trid & ' "' & $file & '"' & ($analyze? "": " -v"), $filedir, @SW_HIDE, 0, True, False), @CRLF)
+		Local $aReturn = StringSplit(FetchStdout($trid & ' "' & $file & '"' & ($analyze? "": " -e"), $filedir, @SW_HIDE, 0, True, False), @CRLF)
 		If $appendext Then RenameWithTridExtension($file, True)
 
 		Local $sFileType = ""
@@ -2135,9 +2135,11 @@ Func CheckLessmsi()
 	If Not HasNetFramework(4, False) Then Return False
 
 	Cout("Testing lessmsi")
-	Local $return = FetchStdout($msi_lessmsi & ' l "' & $file & '"', $outdir)
+	; lessmsi 2.x requires a table name for the "l" command; listing the File table
+	; returns CSV rows for a valid MSI and an "Error: " line if the database cannot be opened
+	Local $return = FetchStdout($msi_lessmsi & ' l -t File "' & $file & '"', $outdir)
 
-	Return StringInStr($return, "Listing msi file") And Not StringInStr($return, "Error: ")
+	Return $return <> "" And Not StringInStr($return, "Error: ")
 EndFunc
 
 ; Determine if file is NSIS installer
@@ -4782,7 +4784,8 @@ Func EvaluateLog($sLog)
 
 	Cout("Reading log file")
 	If StringInStr($sLog, "Wrong password?") Or StringInStr($sLog, "The specified password is incorrect.") Or _
-	   StringInStr($sLog, "Archive encrypted.") Or StringInStr($sLog, "Corrupt file or wrong password") Or _
+	   StringInStr($sLog, "Incorrect password for") Or StringInStr($sLog, "Archive encrypted.") Or _
+	   StringInStr($sLog, "Corrupt file or wrong password") Or _
 	   StringInStr($sLog, "ERROR: Wrong password") Or StringInStr(_StringGetLine($sLog, -1), "Enter password") Then
 		Cout("Invalid password")
 		$success = $RESULT_FAILED
@@ -4795,7 +4798,8 @@ Func EvaluateLog($sLog)
 		$success = $RESULT_NOFREESPACE
 		SetError(2)
 	ElseIf StringInStr($sLog, "You need to start extraction from a previous volume") Or _
-		   StringInStr($sLog, "Unavailable start of archive") Or StringInStr($sLog, "Missing volume") Then
+		   StringInStr($sLog, "Unavailable start of archive") Or StringInStr($sLog, "Missing volume") Or _
+		   StringInStr($sLog, "Cannot find volume") Then
 		Cout("Missing part")
 		$success = $RESULT_FAILED
 		SetError(3)
@@ -4812,7 +4816,8 @@ Func EvaluateLog($sLog)
 		   Or StringInStr($sLog, "Write error: ", 1) Or (StringInStr($sLog, "Cannot create", 1) _
 		   And StringInStr($sLog, "No files to extract", 1)) Or StringInStr($sLog, "Archives with Errors: 1") _
 		   Or StringInStr($sLog, "ERROR: Wrong tag in package", 1) Or StringInStr($sLog, "unzip:  cannot find", 1) _
-		   Or StringInStr($sLog, "Open ERROR: Can not open the file as") Or StringInStr($sLog, "Error: System.Exception:") _
+		   Or StringInStr($sLog, "Open ERROR: Can not open the file as") Or StringInStr($sLog, "Open ERROR: Cannot open the file as") _
+		   Or StringInStr($sLog, "Cannot open the file as", 1) Or StringInStr($sLog, "Is not archive", 1) Or StringInStr($sLog, "Error: System.Exception:") _
 		   Or StringInStr($sLog, "unknown WISE-version -> contact author") Or StringInStr($sLog, "Critical error:") _
 		   Or StringInStr($sLog, "[ERROR] ") Or StringInStr($sLog, "MainHeaderNotFoundError") Or StringInStr($sLog, "*** ERROR:") _
 		   Or StringInStr($sLog, 'Expected section name ".enigma2"') Then
