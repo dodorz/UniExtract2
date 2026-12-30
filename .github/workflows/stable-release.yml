@@ -1,6 +1,7 @@
-# Stable update channel: triggered by version tags (v*). Compiles the program,
-# publishes the update tree to https://dodorz.github.io/UniExtract2/data/ and
-# creates a GitHub release with a full portable zip.
+# Stable update channel: triggered by version tags with or without the "v" prefix
+# (v2.1.0, 2.1.0, 2.1.0-rc1 ...). Compiles the program, publishes the update tree
+# to https://dodorz.github.io/UniExtract2/data/ and creates a GitHub release with
+# a full portable zip.
 #
 # Repo settings requirement: Pages must be configured to deploy from the 'gh-pages'
 # branch (root).
@@ -9,7 +10,9 @@ name: stable release / update site
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
+      - '[0-9]*'
 
 permissions:
   contents: write
@@ -20,6 +23,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check tag matches program version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}" -replace '^v', ''
+          $declared = (Select-String -Path UniExtract.au3 -Pattern 'Const \$sVersion = "(.+?)"').Matches.Groups[1].Value
+          Write-Host "tag=$tag  declared=$declared"
+          if ($tag -ne $declared) {
+            throw "Tag version '$tag' does not match the version declared in UniExtract.au3 ('$declared') - bump the version or fix the tag"
+          }
 
       - name: Install AutoIt
         shell: pwsh
