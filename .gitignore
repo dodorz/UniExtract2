@@ -3,6 +3,7 @@ bin/
 /UniExtract.exe
 /UniExtractUpdater.exe
 /UniExtractUpdater_NoAdmin.exe
+/UniExtractUpdater_Elevated.exe
 /sqlite3.dll
 /sqlite3_x64.dll
 /helper_binaries_info.txt

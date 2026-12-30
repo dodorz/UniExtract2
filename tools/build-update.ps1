@@ -47,13 +47,37 @@ if (-not $SkipCompile) {
     $aut2exe = Find-Aut2Exe
     if (-not $aut2exe) { throw "Aut2Exe not found. Install AutoIt (or chocolatey 'autoit') or pass -SkipCompile / -AutoItDir." }
     Write-Host "=== Compiling with $aut2exe ==="
-    foreach ($script in @('UniExtract.au3', 'UniExtractUpdater.au3', 'UniExtractUpdater_Elevated.au3')) {
-        $expected = [IO.Path]::ChangeExtension((Join-Path $RepoRoot $script), 'exe')
-        if (Test-Path $expected) { Remove-Item $expected -Force }
-        & $aut2exe /in (Join-Path $RepoRoot $script) /out $expected /x86
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $expected)) { throw "Compilation failed: $script" }
-        Write-Host "  built $((Get-Item $expected).Name) ($((Get-Item $expected).Length) bytes)"
+    # AU3Check.exe lives in the AutoIt3 root (one level above Aut2Exe)
+    $au3check = Join-Path (Split-Path -Parent (Split-Path -Parent $aut2exe)) 'AU3Check.exe'
+    if (-not (Test-Path $au3check)) { $au3check = Join-Path (Split-Path -Parent $aut2exe) 'AU3Check.exe' }
+
+    Push-Location $RepoRoot
+    try {
+        foreach ($script in @('UniExtract.au3', 'UniExtractUpdater.au3', 'UniExtractUpdater_Elevated.au3')) {
+            # The output file name comes from the #AutoIt3Wrapper_Outfile directive
+            # (UniExtractUpdater.au3 -> UniExtractUpdater_NoAdmin.exe, UniExtractUpdater_Elevated.au3 -> UniExtractUpdater.exe)
+            $directive = (Select-String -Path (Join-Path $RepoRoot $script) -Pattern '^#AutoIt3Wrapper_Outfile=(.+?)\s*$').Matches.Groups[1].Value
+            $expected = Join-Path $RepoRoot $directive
+            if (Test-Path $expected) { Remove-Item $expected -Force }
+
+            # Syntax check first: console app with readable error output (Aut2Exe itself is a GUI app).
+            # Warnings are not fatal (the upstream code base has pre-existing warnings)
+            if (Test-Path $au3check) {
+                $checkOut = & $au3check -q (Join-Path $RepoRoot $script) 2>&1 | Out-String
+                Write-Host $checkOut.TrimEnd()
+                if ($checkOut -match '([1-9]\d*) error\(s\)') { throw "Syntax check failed for $script (see AU3Check output above)" }
+            }
+
+            # Aut2Exe is a GUI application: "& $aut2exe ..." returns immediately without waiting,
+            # so we must Start-Process -Wait and check the real exit code
+            $p = Start-Process -FilePath $aut2exe -ArgumentList @('/in', "`"$(Join-Path $RepoRoot $script)`"", '/out', "`"$expected`"", '/x86') -WorkingDirectory $RepoRoot -Wait -PassThru
+            if ($p.ExitCode -ne 0 -or -not (Test-Path $expected)) {
+                throw "Compilation failed: $script (Aut2Exe exit code $($p.ExitCode); run AU3Check output above for details)"
+            }
+            Write-Host "  built $((Get-Item $expected).Name) ($((Get-Item $expected).Length) bytes)"
+        }
     }
+    finally { Pop-Location }
 }
 else { Write-Host '=== Skipping compilation (-SkipCompile) ===' }
 
