@@ -9,13 +9,19 @@ jobs:
         shell: pwsh
         run: |
           $vc = "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
-          foreach ($arg in @('arm64', 'x64_arm64', 'amd64_arm64')) {
-            Write-Host "=== vcvarsall $arg ==="
-            cmd /c "call `"$vc`" $arg >nul 2>&1 && (echo CL: & where cl.exe) & (echo PATH_ARM: & echo %PATH% | findstr /i arm64)"
-            Write-Host "exit=$LASTEXITCODE"
-          }
-          Write-Host "=== cl.exe files ==="
-          Get-ChildItem "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC" -Recurse -Filter cl.exe -ErrorAction SilentlyContinue |
-            ForEach-Object { Write-Host $_.FullName }
-          Write-Host "=== default toolset version ==="
-          Get-ChildItem "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build" | ForEach-Object { Write-Host $_.Name }
+          $bat = @"
+@echo off
+call "$vc" arm64
+echo VCVAR_ERRORLEVEL=%ERRORLEVEL%
+echo ---PATH_ARM---
+echo %PATH% | findstr /i arm64
+echo ---WHERE_CL---
+where cl.exe
+echo WHERE_ERRORLEVEL=%ERRORLEVEL%
+"@
+          Set-Content -Path diag.bat -Value $bat -Encoding ASCII
+          cmd /c diag.bat
+          Write-Host "--- try x64_arm64 ---"
+          $bat2 = $bat.Replace('vcvarsall.bat" arm64', 'vcvarsall.bat" x64_arm64')
+          Set-Content -Path diag2.bat -Value $bat2 -Encoding ASCII
+          cmd /c diag2.bat
