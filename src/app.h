@@ -9,8 +9,8 @@
 #include <commdlg.h>
 
 #define APP_NAME      L"Universal Extractor"
-#define APP_VERSION   L"2.1.0"
-#define APP_VERSIONID L"2.1"
+#define APP_VERSION   L"2.2.0"
+#define APP_VERSIONID L"2.2"
 #define APP_CODENAME  L"in memoriam"
 #define APP_TITLE     APP_NAME L" " APP_VERSION
 

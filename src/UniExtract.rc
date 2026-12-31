@@ -5,8 +5,8 @@
 1 24 "UniExtract.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 2,1,0,0
-PRODUCTVERSION 2,1,0,0
+FILEVERSION 2,2,0,0
+PRODUCTVERSION 2,2,0,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS VOS_NT_WINDOWS32
@@ -19,12 +19,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "UniExtract2 contributors"
             VALUE "FileDescription", "Universal Extractor"
-            VALUE "FileVersion", "2.1.0"
+            VALUE "FileVersion", "2.2.0"
             VALUE "InternalName", "UniExtract"
             VALUE "LegalCopyright", "GNU General Public License v2"
             VALUE "OriginalFilename", "UniExtract.exe"
             VALUE "ProductName", "Universal Extractor 2"
-            VALUE "ProductVersion", "2.1.0"
+            VALUE "ProductVersion", "2.2.0"
         END
     END
     BLOCK "VarFileInfo"
