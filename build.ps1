@@ -41,6 +41,9 @@ function Find-VcVarsAll {
 }
 
 $vcvars = Find-VcVarsAll
+# On x64 hosts, vcvarsall expects the cross-compiler name 'x64_arm64'
+# ('arm64' selects the native ARM64 host toolchain in VS 2026).
+$vcArch = if ($Arch -eq 'arm64') { 'x64_arm64' } else { $Arch }
 $srcDir = Join-Path $root 'src'
 $sources = Get-ChildItem $srcDir -Filter '*.c' | Sort-Object Name | ForEach-Object { '"' + $_.FullName + '"' }
 $rcFile = Join-Path $srcDir 'UniExtract.rc'
@@ -53,7 +56,7 @@ $linkOpt = if ($Debug) { '/DEBUG' } else { '/LTCG /OPT:REF /OPT:ICF' }
 $defs = '/DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /D_CRT_SECURE_NO_WARNINGS /DUNICODE /Zc:preprocessor'
 
 $cmd = @"
-call "$vcvars" $Arch >nul
+call "$vcvars" $vcArch >nul
 if errorlevel 1 exit /b 1
 where cl.exe >nul 2>&1 || (echo MSVC toolchain for $Arch not installed & exit /b 1)
 rc.exe /nologo /fo "$resObj" "$rcFile"

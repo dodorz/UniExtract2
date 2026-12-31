@@ -23,9 +23,11 @@ if (-not $inst) { throw 'No Visual Studio installation with C++ build tools foun
 $vcvars = Join-Path $inst 'VC\Auxiliary\Build\vcvarsall.bat'
 
 function Test-Arm64Toolchain {
-    # vcvarsall can return 0 even when the ARM64 toolset is not installed, so
-    # verify that cl.exe is actually available in the initialized environment.
-    cmd /c "call `"$vcvars`" arm64 >nul 2>&1 && where cl.exe >nul 2>&1"
+    # On x64 hosts, vcvarsall expects 'x64_arm64' for the cross compiler
+    # ('arm64' selects the native ARM64 host toolchain in VS 2026).
+    # vcvarsall can return 0 even when the toolset is missing, so verify that
+    # cl.exe is actually available in the initialized environment.
+    cmd /c "call `"$vcvars`" x64_arm64 >nul 2>&1 && where cl.exe >nul 2>&1"
     return ($LASTEXITCODE -eq 0)
 }
 
