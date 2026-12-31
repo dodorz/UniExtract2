@@ -1,1 +1,5 @@
-support/Icons/,175824
+support/Deprecated/,6391
+support/Icons/,151256
+support/CheckHelpers.au3,736,c2e54799151cc2c25e0ecc6c572aef05
+support/CheckLanguage.au3,995,04f232eba9b9221fabd64027030bf2cc
+support/UpdateTranslations.au3,5000,9386564ca61108eaa3c95529a57658fc

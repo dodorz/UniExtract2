@@ -1,3 +1,5 @@
-docs/third-party/,7277570
-docs/changelog.txt,43868,f6ce30d7050473e2aad431d1f36b4126
-docs/FORMATS.md,10627,52ca38382571458eee57649e6f78eda0
+docs/ANTI-MALWARE.md,3554,c08f39f617d863c0cf5b96d2ce5e43e2
+docs/changelog.txt,50539,b5ee5f9bb72c2283bb71e6e00c9e39bb
+docs/FORMATS.md,12591,5e6a0100332a5c1f5ccf50cc8d68b641
+docs/helper_binaries_info.txt,18634,b68fe5f0a403ecf4d683f59344d7f812
+docs/PORT-C.md,10638,146fc3b4de289a9c21f2cdff017020c1

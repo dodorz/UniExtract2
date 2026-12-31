@@ -1,3 +1,115 @@
+2.1.0 (2026-12-29):
+  Upgraded bundled helper tools (see helper_binaries_info.txt and tools/UPDATE-REPORT.md):
+    7-Zip 19.00 -> 26.06, UnRAR 6.24 -> 7.30, TrID 2.24 -> 2.48 (PyInstaller build), TrIDDefs 2026-12,
+    MediaInfo 21.03 -> 26.12 (32-bit), SQLite 3.43.2 -> 3.55.0, Xpdf 4.03 -> 4.06, UPX 4.1.0 -> 5.3.1,
+    lessmsi 1.6.1 -> 2.12.15, unshield 1.4 -> 1.7.0, BSA Browser 1.6.5 -> 1.13.1, Champollion 1.0.6 -> 1.3.2,
+    Qt Linguist 6.5.2 -> 6.12.1, 7-Zip plugins Asar/eDecoder/Iso7z/Py7z, added innoextract 1.9
+  Added tools/update-helpers.ps1 + tools/helpers.json to manage helper binary updates
+  Adapted log evaluation to new tool output: 7-Zip "Cannot open the file as", UnRAR 7 "Incorrect password for",
+    UnRAR "Cannot find volume"; TrID scan-only mode now uses -e (-v changed meaning in TrID 2.48);
+    CheckLessmsi uses lessmsi 2.x "l -t File" syntax
+  Added ecm.ini definition (unecm support) from upstream deploy data
+  Replaced the upstream update infrastructure with GitHub (see .github/workflows + tools/build-update.ps1):
+    file distribution (update.bioruebe.com data//nightly) -> GitHub Pages with identical index format;
+    geturl.php redirects -> static lookup files (ffmpeg URLs from BtbN builds, plugin redirect pages);
+    removed the feedback upload and usage statistics services (feedback now opens the GitHub issue tracker)
+
+2.0.0 RC 4 (2023):
+  Added support for more Smart Install Maker installers using simdec
+  Added support for more Inno Setup installers using innoextract, thanks to hgdagon
+  Added support for MSU update packages, thanks to Elad Karako
+  Added support for .unitypackage files
+  Added support for BitRock InstallBuilder installers (plugin), thanks to PhlegethonAcheron
+  Added support for CP/M LBR archives, thanks to Petr Řehák
+  Added support for newer .sgbpack files using sgbdec
+  Added support for split files (.001, .002,...)
+  Added support for InstallForge installers
+  Added support for Asar (Electron) archives using Asar7z
+  Added support for Base64, BinHex and MacBinary encoded files and Web Archive files using eDecoder
+  Added support for Chromium .pak archives using Grit7z
+  Added support for .cso, CloneCD .gdi and .mds disk images using Iso7z
+  Added support for ExFat disk images using ExFat7z
+  Added support for several forensic file formats using Forensic7z
+  Added support for Phar archives using Phar7z
+  Added support for PyInstaller installers using Py7z
+  Added support for Windows thumbnail cache files using Thumbs7z
+  Added support for .chd disk images using chdman, thanks to kotenok2000
+  Added support for newer Ren'Py archives
+  Added support for high DPI screens
+  Added option to disable tray icon
+  Fixed Inno extraction failing if 'Delete additional files' option is enabled, thanks to platomav and ltGuillaume
+  Fixed some rare problems if the file extension contains upper case
+  Fixed DLLs being renamed to .exe if 'Fix file extensions' is enabled, thanks to demberto
+  Fixed 'File not found' errors after file got renamed by 'Fix file extensions' option, thanks to demberto
+  Fixed 'Fix file extensions' option not working correctly in some cases
+  Fixed some game extractions failing if program directory cannot be written to
+  Fixed several typos in English language file, thanks to Mr-Update
+  Fixed two possible crashes during .cab extraction, thanks to seadoggie01
+  Fixed possible crashes during MSCF and MSI extraction
+  Fixed wrong colors, text not being readable if Windows is in high contrast mode, thanks to k-kolev1985
+  Fixed custom themes being ignored
+  Fixed 'not enough free disk space' error message: 'Abort' button not working
+  Fixed plugin manager: 'Finish' button not closing window
+  Fixed FFmpeg update check not working correctly
+  Fixed 7zip warnings detected as failed extractions
+  Fixed Visionaire extraction: data file selection not working as intended
+  Fixed some files being misdetected as inno, thanks to GaneJ
+  Fixed several issues when relative paths are used, thanks to r3sus
+  Fixed setup file being executed if 'Open folder after extraction' is enabled, thanks to r3sus
+  Fixed language being set to Chinese on Danish systems, thanks to madsholme
+  Fixed Aspack unpacking not working
+  Fixed Aspack/UPX unpacking: files not being created in output directory; existing file being overwritten
+  Changed design/usability of 'Execution warning' and 'Command line help' dialogs
+  Changed QuickBMS extraction to auto-rename files on conflict, thanks to claudehenchoz
+  Changed status box: you can now click through it, windows behind are not blocked anymore
+  Changed RAR extraction to keep damaged files
+  Improved .cab, .dbx, disk image, EnigmaVB, InstallShield, .iso, .nrg, .mht, .msp, .psf, thumbs.db,
+		   .uu, .ync and ZIP extraction
+  Improved compatibility with Windows 11
+  Replaced context menu preview images, special thanks to Mirosław Żylewicz for designing them
+  Updated BioLib to 2.4.0
+  Updated cicdec to 3.0.1
+  Updated dark to 3.14.0.4118
+  Updated demoleition to 0.65
+  Updated EnigmaVB unpacker to 0.61
+  Updated Exeinfo PE to 0.0.8.0
+  Updated file to 5.40
+  Updated GNU gettext to 0.21
+  Updated godotdec to 2.1.2
+  Updated helpdeco to 2.1.4
+  Updated innounp to 0.50
+  Updated lzip to 1.22
+  Updated MediaInfo to 21.03
+  Updated mtee to 2.7
+  Updated PeaZip to 1.1.4
+  Updated Qt Linguist to 6.5.2
+  Updated QuickBMS to 0.12
+  Updated rmvdec to 2.2.0
+  Updated spoondec to 2.0.1
+  Updated SQLite to 3.43.2
+  Updated ttarchext to 0.3.2
+  Updated UnRAR to 6.24
+  Updated UPX to 4.1.0
+  Updated WiX to 3.14.0.6526
+  Updated Xpdf command line tools to 4.03
+  Updated Chinese (Simplified) translation, thanks to SeaHOH
+  Updated French translation, thanks to Pierre le Lidgeu
+  Updated German translation, thanks to Mr-Update
+  Updated Greek translation, thanks to gvp9000
+  Updated Hungarian translation, thanks to hevesij
+  Updated Italian translation, thanks to bovirus
+  Updated Japanese translation, thanks to maboroshin and froggie3
+  Updated Polish translation, thanks to Barnaba and Mirosław Żylewicz
+  Updated Portuguese (Brazilian) translation, thanks to igorruckert
+  Updated Russian translation, thanks to wvxwxvw
+  Updated Spanish translation, thanks to GGobbi
+  Updated Swedish translation, thanks to Sopor
+  Updated Ukrainian translation, thanks to YuriPet
+  Removed DBX Total Commander plugin, replaced with eDecoder
+  Removed unecm, replaced with Total Commander/7zip plugins
+  Removed Smart Install Maker Unpacker, replaced with simdec
+  Removed /prefs command line parameter
+
 2.0.0 RC 3 (24/08/2020):
   Added support for MSCF installers
   Added support for Amiga Disk Files using unADF
