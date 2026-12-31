@@ -505,10 +505,18 @@ void fileScanPeid(const WCHAR *sType, int analyze) {
                     editIdx++;
                 }
                 if (edit) {
-                    GetWindowTextW(edit, sFileType, COUNT_OF(sFileType));
+                    /* GetWindowText does not work for controls in another process;
+                       use WM_GETTEXT (marshalled by the system for standard controls) */
+                    DWORD_PTR copied = 0;
+                    sFileType[0] = 0;
+                    if (SendMessageTimeoutW(edit, WM_GETTEXT, COUNT_OF(sFileType),
+                                            (LPARAM)sFileType, SMTO_ABORTIFHUNG, 200, &copied) && copied > 0) {
+                        sFileType[COUNT_OF(sFileType) - 1] = 0;
+                    }
                     if (sFileType[0] && !strEqI(sFileType, L"Scanning...")) break;
                 }
             }
+            if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0) break;
             Sleep(100);
         }
         if (hw) PostMessageW(hw, WM_CLOSE, 0, 0);

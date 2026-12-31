@@ -455,7 +455,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nSho
         _snwprintf(g_app.sOptGuid, COUNT_OF(g_app.sOptGuid), L"%s-%s", APP_VERSIONID, guid);
         Cout(L"Created user ID: %s", g_app.sOptGuid);
         savePref(L"ID", g_app.sOptGuid);
-        guiFirstStart();
+        /* Only show the interactive first-start wizard when the GUI is used;
+           silent/command-line runs (e.g. the test suite) must not block. */
+        if (g_app.prompt && !g_app.silentmode) guiFirstStart();
     }
 
     if (!pathIsDirectory(g_app.bindir)) {

@@ -106,23 +106,31 @@ void readPrefs(void) {
 
     if (isAdmin()) Cout(L"Warning: running as admin");
 
-    if (SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, appdata) != S_OK) {
-        GetEnvironmentVariableW(L"APPDATA", appdata, PATHBUF);
-    }
-    _snwprintf(g_app.settingsdir, PATHBUF, L"%s\\Bioruebe\\UniExtract", appdata);
+    WCHAR envSettings[PATHBUF];
     pathJoin(globalIni, PATHBUF, g_app.exeDir, L"UniExtract.ini");
-    pathJoin(userIni, PATHBUF, g_app.settingsdir, L"UniExtract.ini");
-
-    if (pathExists(userIni)) {
-        Cout(L"Using current user's settings");
+    if (GetEnvironmentVariableW(L"UNIEXTRACT_SETTINGS_DIR", envSettings, PATHBUF) > 0 && envSettings[0]) {
+        /* explicit settings directory (used by the test suite / portable setups) */
+        strCopy(g_app.settingsdir, PATHBUF, envSettings);
+        ensureDir(g_app.settingsdir);
+        Cout(L"Using settings directory from UNIEXTRACT_SETTINGS_DIR: %s", g_app.settingsdir);
     } else {
-        if (canAccess(globalIni) && hasWriteAccess(globalIni, 0)) {
-            Cout(L"Using global settings");
-            strCopy(g_app.settingsdir, PATHBUF, g_app.exeDir);
+        if (SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, appdata) != S_OK) {
+            GetEnvironmentVariableW(L"APPDATA", appdata, PATHBUF);
+        }
+        _snwprintf(g_app.settingsdir, PATHBUF, L"%s\\Bioruebe\\UniExtract", appdata);
+        pathJoin(userIni, PATHBUF, g_app.settingsdir, L"UniExtract.ini");
+
+        if (pathExists(userIni)) {
+            Cout(L"Using current user's settings");
         } else {
-            Cout(L"Cannot write to %s, using %%appdata%%", globalIni);
-            ensureDir(g_app.settingsdir);
-            fileCopyEx(globalIni, userIni, 0);
+            if (canAccess(globalIni) && hasWriteAccess(globalIni, 0)) {
+                Cout(L"Using global settings");
+                strCopy(g_app.settingsdir, PATHBUF, g_app.exeDir);
+            } else {
+                Cout(L"Cannot write to %s, using %%appdata%%", globalIni);
+                ensureDir(g_app.settingsdir);
+                fileCopyEx(globalIni, userIni, 0);
+            }
         }
     }
 

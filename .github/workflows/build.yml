@@ -37,6 +37,23 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -Arch ${{ matrix.arch }} -Clean
 
+      - name: Cache helper binaries
+        if: matrix.arch == 'x86'
+        uses: actions/cache@v4
+        with:
+          path: bin
+          key: uniextract-helpers-${{ runner.os }}-${{ hashFiles('tools/helpers.json', 'tools/update-helpers.ps1') }}
+
+      - name: Restore helper binaries
+        if: matrix.arch == 'x86'
+        shell: pwsh
+        run: ./tools/update-helpers.ps1 -Base -Upgrade
+
+      - name: Run extraction tests
+        if: matrix.arch == 'x86'
+        shell: pwsh
+        run: ./tests/run-tests.ps1 -Exe build/x86/UniExtract.exe
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

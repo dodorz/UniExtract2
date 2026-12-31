@@ -96,6 +96,35 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Arch x64 -Clean
 5. **GUI 细节**：未使用 Koda 布局与 GDI+ PNG 徽标；主窗口/对话框已按系统 DPI 缩放（manifest 声明 PerMonitorV2，ClearType 字体），但未做深色主题适配。
 6. **x64 构建**：可编译，但受 32 位 DLL（TrIDLib、MediaInfo、file）限制，推荐 x86。
 
+## 自动化测试
+
+`tests/run-tests.ps1` 是端到端回归测试：用 `bin/` 中的工具和内置合成器生成样本文件，
+以 `/silent` 模式调用 `UniExtract.exe` 并校验退出码与解包结果。
+
+```powershell
+# 需先有 bin/（./tools/update-helpers.ps1 -Base -Upgrade）并完成构建
+powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -Exe .\build\x86\UniExtract.exe
+
+# 只跑部分用例 / 保留工作目录排查
+powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -Filter 'tar*' -KeepWork
+```
+
+当前覆盖（31 个用例）：
+
+- 压缩/归档：7z、zip、tar、tar.gz、tar.bz2、tar.xz、gzip、bzip2、xz、wim、cab、iso、
+  binhex (.hqx)、asar、FreeArc (.arc，含自动检测与 `/type=arc` 定义插件)、zpaq、lzip (.lz)、lzop (.lzo)
+- 其他格式：pdf、sqlite (.sql 导出)、mo（GNU gettext 定义插件）、qm（Qt 翻译定义插件）、uu（uuencode 定义插件）
+- 行为/命令行：`/scan` 扫描日志、`/type=7z` 覆盖、单文件参数默认输出目录、`/help /silent`、
+  无效文件退出码 5、批处理入队/清空、加密 zip 通过 `passwords.txt` 自动尝试密码
+
+测试通过环境变量 `UNIEXTRACT_SETTINGS_DIR` 隔离设置目录，不会影响用户真实配置。
+
+CI 中测试会在每次构建（`build.yml`）、发布（`stable-release.yml`）和每日更新（`nightly-update.yml`）
+时自动执行（针对 x86 主程序；x64/arm64 因无法加载 32 位辅助 DLL 不在测试矩阵内）。
+
+无法自动生成样本的格式（RAR、ARJ、ACE、LHA、ALZ、UHARC、MSI/Inno/NSIS/InstallShield 安装包、
+游戏归档等需要专有打包器或真实游戏文件）未纳入自动生成，可后续补充小型固定样本文件。
+
 ## 调试
 
 设置环境变量 `UE_DEBUG=1` 后运行，日志会额外写入 `%TEMP%\ue_debug.log`（UTF-16LE）。

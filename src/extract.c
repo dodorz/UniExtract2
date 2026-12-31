@@ -1464,7 +1464,16 @@ int extractImpl(const WCHAR *arctype, const WCHAR *arcdisp, const WCHAR *additio
             HANDLE h = CreateFileW(outFile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
             if (h != INVALID_HANDLE_VALUE) {
                 DWORD wr;
-                WriteFile(h, dump, (DWORD)(wcslen(dump) * sizeof(WCHAR)), &wr, NULL);
+                /* write the SQL dump as UTF-8 text (AutoIt wrote ANSI) */
+                int n = WideCharToMultiByte(CP_UTF8, 0, dump, -1, NULL, 0, NULL, NULL);
+                if (n > 0) {
+                    char *utf8 = (char *)malloc((size_t)n);
+                    if (utf8) {
+                        WideCharToMultiByte(CP_UTF8, 0, dump, -1, utf8, n, NULL, NULL);
+                        WriteFile(h, utf8, (DWORD)(n - 1), &wr, NULL);
+                        free(utf8);
+                    }
+                }
                 CloseHandle(h);
             }
             free(dump);

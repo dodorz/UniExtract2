@@ -93,23 +93,31 @@ void tempDirName(const WCHAR *dir, int len, WCHAR *out, size_t cap) {
 
 /* ---------------- moving files ---------------- */
 int movePath(const WCHAR *src, const WCHAR *dst, int flags, int bIsFolder) {
-    WCHAR s[PATHBUF];
+    WCHAR s[PATHBUF], d[PATHBUF];
     strCopy(s, PATHBUF, src);
     pathRemoveTrailingSep(s);
-    Cout(L"Moving %s %s to %s", bIsFolder ? L"directory" : L"file", s, dst);
+    strCopy(d, PATHBUF, dst ? dst : L"");
+    size_t dl = wcslen(d);
+    if (dl > 0 && d[dl - 1] == L'\\') {
+        /* destination is a directory: create it if needed and append the source name,
+           MoveFileEx does not accept a directory with trailing backslash as target */
+        ensureDir(d);
+        pathJoin(d, PATHBUF, d, pathFileName(s));
+    }
+    Cout(L"Moving %s %s to %s", bIsFolder ? L"directory" : L"file", s, d);
 
     if (!pathExists(s)) {
         Cout(L"Error: input file does not exist");
         return 0;
     }
     if (bIsFolder) {
-        if (dirMoveEx(s, dst, flags)) return 1;
+        if (dirMoveEx(s, d, flags)) return 1;
     } else {
-        if (fileMoveEx(s, dst, flags)) return 1;
+        if (fileMoveEx(s, d, flags)) return 1;
     }
     Cout(L"Failed to move %s, retrying", bIsFolder ? L"directory" : L"file");
     Sleep(bIsFolder ? 100 : 50);
-    if (fileMoveEx(s, dst, flags | 1)) return 1;
+    if (fileMoveEx(s, d, flags | 1)) return 1;
     Cout(L"Failed again, error %lu", GetLastError());
     return 0;
 }

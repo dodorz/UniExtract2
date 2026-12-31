@@ -56,6 +56,20 @@ jobs:
           path: dist/UniExtract-*.exe
           if-no-files-found: error
 
+      - name: Cache helper binaries
+        uses: actions/cache@v4
+        with:
+          path: bin
+          key: uniextract-helpers-${{ runner.os }}-${{ hashFiles('tools/helpers.json', 'tools/update-helpers.ps1') }}
+
+      - name: Restore helper binaries
+        shell: pwsh
+        run: ./tools/update-helpers.ps1 -Base -Upgrade
+
+      - name: Run extraction tests
+        shell: pwsh
+        run: ./tests/run-tests.ps1 -Exe build/x86/UniExtract.exe
+
       - name: Build update tree
         shell: pwsh
         run: ./tools/build-update.ps1 -Channel nightly -OutDir ./_site -SkipCompile
