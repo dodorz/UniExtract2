@@ -1,7 +1,10 @@
 bin/GARbro/GameData/,1085001
 bin/GARbro/ArcFormats.dll,1977856,e4c2120d50d2a2e788ca876f44973930
+bin/GARbro/ArcFormats.dll.config,9586,76e476824b64a4a25b403857d8870e77
 bin/GARbro/GameRes.dll,104448,4a34b2ba3fbc2c552fada435bfd2040e
+bin/GARbro/GameRes.dll.config,1067,3691f3b33baa2d5934c2405a4ab1bc8f
 bin/GARbro/GARbro.Console.exe,19968,1bcb91f3d718deed9fdcefea46a29949
+bin/GARbro/GARbro.Console.exe.config,184,2cad372fe430b4dff8f146ae24e6dd72
 bin/GARbro/ICSharpCode.SharpZipLib.dll,196608,c3991e3fe72665a29297fdbf8121e336
 bin/GARbro/Microsoft.WindowsAPICodePack.dll,98304,0d661949ebc172dfb3c3b98566bdf0fe
 bin/GARbro/Microsoft.WindowsAPICodePack.Shell.dll,542208,54fe9a2748c4a0f282d4ec91e3cadc16
