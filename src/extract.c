@@ -1282,7 +1282,7 @@ int extractImpl(const WCHAR *arctype, const WCHAR *arcdisp, const WCHAR *additio
     }
     else if (strEqI(arctype, TYPE_MSI)) {
         if (checkLessmsi()) {
-            binCmd(&sb, L"lessmsi\\lessmsi.exe", L" x \"%s\" \"%s\\\"", g_app.file, g_app.outdir);
+            binCmd(&sb, L"lessmsi\\lessmsi.exe", L" x \"%s\" \"%s\"", g_app.file, g_app.outdir);
             runSimple(sbStr(&sb), g_app.outdir, SW_HIDE, 1, 1, 1, 1);
             WCHAR srcDir[PATHBUF];
             _snwprintf(srcDir, PATHBUF, L"%s\\SourceDir", g_app.outdir);
@@ -1504,6 +1504,22 @@ int extractImpl(const WCHAR *arctype, const WCHAR *arcdisp, const WCHAR *additio
     else if (strEqI(arctype, TYPE_UHA)) {
         binCmd(&sb, L"UNUHARC06.EXE", L" x -t\"%s\" \"%s\"", g_app.outdir, g_app.file);
         runSimple(sbStr(&sb), g_app.outdir, SW_MINIMIZE, 1, 1, 1, 1);
+        __int64 sz = 0;
+        dirGetSize(g_app.outdir, &sz);
+        if (g_app.success != RESULT_SUCCESS || sz <= g_app.initdirsize) {
+            sbClear(&sb);
+            binCmd(&sb, L"UHARC04.EXE", L" x -t\"%s\" \"%s\"", g_app.outdir, g_app.file);
+            runSimple(sbStr(&sb), g_app.outdir, SW_MINIMIZE, 1, 1, 1, 1);
+            dirGetSize(g_app.outdir, &sz);
+            if (g_app.success != RESULT_SUCCESS || sz <= g_app.initdirsize) {
+                WCHAR shortOut[PATHBUF], shortFile[PATHBUF];
+                GetShortPathNameW(g_app.outdir, shortOut, PATHBUF);
+                GetShortPathNameW(g_app.file, shortFile, PATHBUF);
+                sbClear(&sb);
+                binCmd(&sb, L"UHARC02.EXE", L" x -t%s %s", shortOut, shortFile);
+                runSimple(sbStr(&sb), g_app.outdir, SW_MINIMIZE, 1, 1, 1, 1);
+            }
+        }
     }
     else if (strEqI(arctype, TYPE_UIF)) {
         showTrayMessageBox(L"Extracting UIF Disk Image (Stage 1)");
