@@ -4,7 +4,7 @@ bin/GARbro/,4671030
 bin/kgb/,389632
 bin/lessmsi/,1466544
 bin/modules/,4903584
-bin/trid/,24231036
+bin/trid/,24257942
 bin/Unp/,91136
 bin/x64/,7704872
 bin/x86/,5531432
@@ -75,7 +75,7 @@ bin/std.ndll,118784,881711fa042539fe4845262112ff6cc8
 bin/swfextract.exe,723005,e3d321ef17dc8bb67e1b64104c3ad47c
 bin/TotalObserver.wcx,138240,4b2f5b6fcae0e3c02c5bf77957bedad5
 bin/trid.exe,108544,12ee4756e3239ed921dfb668b19306d9
-bin/triddefs.trd,10114906,636466cbef9bae172860e86f17c71e74
+bin/triddefs.trd,10141812,05aa71613d7f9689d29fd596f93573c2
 bin/TrIDLib.dll,40960,ab9c7be18802b79f954a3cfc52226182
 bin/ttarchext.exe,977920,c56144c8a1be5e9484e24f6e33ecee5e
 bin/UHARC02.EXE,99444,6e2f0e8d0e6b83c0c05c9b406ce056fb
