@@ -100,6 +100,21 @@ if ($LASTEXITCODE -ne 0) { throw "update-helpers.ps1 failed" }
 # ---------------------------------------------------------------------------
 # 3. Overlay the freshly built executables and repository-level files
 # ---------------------------------------------------------------------------
+Write-Host '=== Overlaying repository program files ==='
+# Make sure the update tree always carries the fork's own definitions,
+# translations and docs even if the upstream baseline index is incomplete.
+foreach ($item in @('English.ini', 'def', 'lang', 'support', 'docs')) {
+    $src = Join-Path $RepoRoot $item
+    if (-not (Test-Path $src)) { continue }
+    $dst = Join-Path $channelDir $item
+    if ((Get-Item $src).PSIsContainer) {
+        if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }
+        Copy-Item $src $dst -Recurse -Force
+    } else {
+        Copy-Item $src $dst -Force
+    }
+}
+
 Write-Host '=== Overlaying compiled executables ==='
 foreach ($exe in @('UniExtract.exe', 'UniExtractUpdater.exe', 'UniExtractUpdater_NoAdmin.exe')) {
     $src = Join-Path $RepoRoot $exe
