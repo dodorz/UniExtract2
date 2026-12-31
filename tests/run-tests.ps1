@@ -579,17 +579,29 @@ Add-Case 'uha'          'uha'      'hello.txt' 'hello uniextract'
 # ---------------------------------------------------------------------------
 $results = New-Object System.Collections.Generic.List[object]
 
+$script:debugLog = Join-Path ([IO.Path]::GetTempPath()) 'ue_debug.log'
+
+function Get-DebugTail {
+    param([int]$Lines = 20)
+    if (-not (Test-Path $script:debugLog)) { return @() }
+    try { return @(Get-Content $script:debugLog -Encoding Unicode -ErrorAction SilentlyContinue | Select-Object -Last $Lines) }
+    catch { return @() }
+}
+
 function Invoke-UniExtract {
     param([string[]]$ArgumentList, [int]$Timeout = $TimeoutSec)
     $quoted = ($ArgumentList | ForEach-Object {
         if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
     }) -join ' '
+    # capture the application's debug log for this run (printed on failures)
+    Remove-Item $script:debugLog -Force -ErrorAction SilentlyContinue
+    $env:UE_DEBUG = '1'
     $p = Start-Process -FilePath $stagedExe -ArgumentList $quoted -PassThru
     if (-not $p.WaitForExit($Timeout * 1000)) {
         try { Stop-Process -Id $p.Id -Force } catch { }
-        return [pscustomobject]@{ ExitCode = -999; TimedOut = $true }
+        return [pscustomobject]@{ ExitCode = -999; TimedOut = $true; DebugLog = (Get-DebugTail) }
     }
-    return [pscustomobject]@{ ExitCode = $p.ExitCode; TimedOut = $false }
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; TimedOut = $false; DebugLog = (Get-DebugTail) }
 }
 
 function Add-Result {
@@ -621,9 +633,14 @@ foreach ($case in $cases) {
     $runArgs += '/silent'
 
     $run = Invoke-UniExtract -ArgumentList $runArgs
-    if ($run.TimedOut) { Add-Result $case.Name 'FAIL' 'timeout'; continue }
+    if ($run.TimedOut) {
+        Add-Result $case.Name 'FAIL' 'timeout'
+        foreach ($l in $run.DebugLog) { Write-Host ("    | " + $l) -ForegroundColor DarkGray }
+        continue
+    }
     if ($run.ExitCode -ne $case.ExpectExit) {
         Add-Result $case.Name 'FAIL' "exit code $($run.ExitCode), expected $($case.ExpectExit)"
+        foreach ($l in $run.DebugLog) { Write-Host ("    | " + $l) -ForegroundColor DarkGray }
         continue
     }
     $found = Find-Extracted -Dir $outdir -Name $case.ExpectFile
