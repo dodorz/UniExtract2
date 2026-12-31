@@ -2,7 +2,8 @@
 # (v2.2.0, 2.2.0, 2.2.0-rc1 ...). Builds and packages x86, x64 and arm64 in
 # separate jobs (via the reusable build-platform workflow), publishes the x86
 # update tree to https://dodorz.github.io/UniExtract2/data/ and creates a GitHub
-# release with one portable zip + executable per platform.
+# release with one portable zip per platform (the bare UniExtract.exe is not
+# shipped: it needs bin/, def/, lang/ and English.ini from the portable package).
 #
 # Repo settings requirement: Pages must be configured to deploy from the 'gh-pages'
 # branch (root).
@@ -71,7 +72,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path ./dist | Out-Null
           foreach ($arch in 'x86', 'x64', 'arm64') {
-            Copy-Item "artifacts/UniExtract-$arch-exe/UniExtract.exe" "dist/UniExtract-$arch.exe" -Force
             Copy-Item "artifacts/UniExtract-$arch-portable/UniExtract-$arch.zip" "dist/UniExtract-$arch.zip" -Force
           }
           # build-update.ps1 overlays the program exe from the repository root;
@@ -90,9 +90,6 @@ jobs:
             dist/UniExtract-x86.zip
             dist/UniExtract-x64.zip
             dist/UniExtract-arm64.zip
-            dist/UniExtract-x86.exe
-            dist/UniExtract-x64.exe
-            dist/UniExtract-arm64.exe
           generate_release_notes: true
 
       - name: Deploy to gh-pages (data/)
