@@ -1,0 +1,35 @@
+name: diag
+on: workflow_dispatch
+jobs:
+  arm64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect VS and ARM64 toolchain
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          Write-Host "=== VS instances ==="
+          & $vswhere -all -products * -format json | Out-String | Write-Host
+          Write-Host "=== dirs ==="
+          Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host $_.FullName
+            Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host ("  " + $_.FullName)
+              Get-ChildItem (Join-Path $_.FullName 'VC\Tools\MSVC') -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host ("    MSVC " + $_.Name)
+                Get-ChildItem (Join-Path $_.FullName 'bin\Hostx64') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("      bin\Hostx64\" + $_.Name) }
+                Get-ChildItem (Join-Path $_.FullName 'lib') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("      lib\" + $_.Name) }
+              }
+            }
+          }
+          Write-Host "=== vcvarsall arm64 test ==="
+          $vc = "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if (Test-Path $vc) {
+            cmd /c "call `"$vc`" arm64 && where cl.exe"
+            Write-Host "exit=$LASTEXITCODE"
+          } else { Write-Host "vcvarsall not at expected path" }
+          Write-Host "=== installed components with ARM ==="
+          & $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+          Write-Host "=== arm64 runner availability check ==="
+          Write-Host "runner=$env:RUNNER_NAME image=$env:ImageOS"
