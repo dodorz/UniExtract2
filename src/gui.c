@@ -54,9 +54,6 @@ static HFONT g_hBoldFont = NULL;
 static HFONT g_hMonoFont = NULL;
 static HFONT g_hTitleFont = NULL;
 static HBRUSH g_hDarkBrush = NULL;
-static HBRUSH g_hWhiteBrush = NULL;
-static int g_lightBg = 0;
-static int g_themeInited = 0;
 static NOTIFYICONDATAW g_nid;
 static int g_trayCreated = 0;
 
@@ -92,47 +89,6 @@ static void ensureGuiMetrics(void) {
 
 static int S(int v) { return (int)((double)v * g_scale + 0.5); }
 
-static void ensureTheme(void) {
-    if (g_themeInited) return;
-    g_themeInited = 1;
-    int light = 1;
-    if (isWin10OrNewer()) {
-        DWORD v = 1;
-        if (regReadDword(HKEY_CURRENT_USER,
-                         L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                         L"AppsUseLightTheme", &v))
-            light = v != 0;
-    } else {
-        light = 0;
-    }
-    HIGHCONTRASTW hc;
-    memset(&hc, 0, sizeof(hc));
-    hc.cbSize = sizeof(hc);
-    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) &&
-        (hc.dwFlags & HCF_HIGHCONTRASTON))
-        light = 0;
-    g_lightBg = light;
-    if (!g_hWhiteBrush) g_hWhiteBrush = CreateSolidBrush(RGB(255, 255, 255));
-}
-
-static HBRUSH windowBgBrush(void) {
-    ensureTheme();
-    if (g_lightBg && g_hWhiteBrush) return g_hWhiteBrush;
-    return (HBRUSH)(COLOR_BTNFACE + 1);
-}
-
-static LRESULT handleStaticColor(HWND hw, WPARAM wp) {
-    (void)hw;
-    ensureTheme();
-    if (g_lightBg && g_hWhiteBrush) {
-        HDC hdc = (HDC)wp;
-        SetBkColor(hdc, RGB(255, 255, 255));
-        SetTextColor(hdc, RGB(0, 0, 0));
-        return (LRESULT)g_hWhiteBrush;
-    }
-    return (LRESULT)(HBRUSH)(COLOR_BTNFACE + 1);
-}
-
 static void destroyGuiFonts(void) {
     if (g_hFont) { DeleteObject(g_hFont); g_hFont = NULL; }
     if (g_hBoldFont) { DeleteObject(g_hBoldFont); g_hBoldFont = NULL; }
@@ -142,24 +98,17 @@ static void destroyGuiFonts(void) {
 
 static void ensureGuiFonts(void) {
     ensureGuiMetrics();
-    ensureTheme();
     if (g_hFont) return;
     int h9 = -MulDiv(9, g_dpi, 72);
     int h12 = -MulDiv(12, g_dpi, 72);
-    /* AutoIt's default GUI font is the system shell font: SimSun on CJK
-       Windows, MS Shell Dlg elsewhere. Match that so the main window looks
-       like the original AutoIt build. */
-    const WCHAR *face = L"MS Shell Dlg";
-    LANGID langId = GetSystemDefaultUILanguage();
-    if (PRIMARYLANGID(langId) == LANG_CHINESE) face = L"SimSun";
     g_hFont = CreateFontW(h9, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
-                          OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+                          OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
     g_hBoldFont = CreateFontW(h9, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
-                              OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Arial");
+                              OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
     g_hMonoFont = CreateFontW(h9, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                               OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
     g_hTitleFont = CreateFontW(h12, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
-                               OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+                               OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
 }
 
 /* ---------------- helpers ---------------- */
@@ -419,7 +368,6 @@ typedef struct {
 static LRESULT CALLBACK simpleDlgProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     SimpleDlg *d = (SimpleDlg *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
-    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE: {
         CREATESTRUCTW *cs = (CREATESTRUCTW *)lp;
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
@@ -473,7 +421,7 @@ static void showSimpleDlg(const WCHAR *title, const WCHAR *text, const WCHAR *ed
         wc.lpfnWndProc = simpleDlgProc;
         wc.hInstance = GetModuleHandleW(NULL);
         wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-        wc.hbrBackground = windowBgBrush();
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
         wc.lpszClassName = L"UniExtractSimpleDlg";
         RegisterClassW(&wc);
         reg = 1;
@@ -575,7 +523,6 @@ typedef struct {
 static LRESULT CALLBACK methodDlgProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     MethodDlg *d = (MethodDlg *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
-    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE:
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
         return TRUE;
@@ -647,7 +594,7 @@ static void registerMethodClass(void) {
     wc.lpfnWndProc = methodDlgProc;
     wc.hInstance = GetModuleHandleW(NULL);
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    wc.hbrBackground = windowBgBrush();
+    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"UniExtractMethodDlg";
     RegisterClassW(&wc);
     reg = 1;
@@ -763,7 +710,6 @@ static HWND prefsCheck(PrefsCtx *p, HWND hw, const WCHAR *key, int checked, int 
 static LRESULT CALLBACK prefsProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     PrefsCtx *p = (PrefsCtx *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
-    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE:
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
         return TRUE;
@@ -867,7 +813,7 @@ void guiPrefs(void) {
         wc.lpfnWndProc = prefsProc;
         wc.hInstance = GetModuleHandleW(NULL);
         wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-        wc.hbrBackground = windowBgBrush();
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
         wc.lpszClassName = L"UniExtractPrefs";
         RegisterClassW(&wc);
         reg = 1;
@@ -937,7 +883,6 @@ typedef struct { int result; HWND remember; } WarnCtx;
 static LRESULT CALLBACK warnProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     WarnCtx *c = (WarnCtx *)GetWindowLongPtrW(hw, GWLP_USERDATA);
     switch (msg) {
-    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_NCCREATE:
         SetWindowLongPtrW(hw, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
         return TRUE;
@@ -976,7 +921,7 @@ int guiWarnExecute(void) {
         wc.lpfnWndProc = warnProc;
         wc.hInstance = GetModuleHandleW(NULL);
         wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-        wc.hbrBackground = windowBgBrush();
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
         wc.lpszClassName = L"UniExtractWarn";
         RegisterClassW(&wc);
         reg = 1;
@@ -1354,7 +1299,6 @@ static void mainSyncOutdirFromFile(HWND hw) {
 
 static LRESULT CALLBACK mainWndProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
-    case WM_CTLCOLORSTATIC: return handleStaticColor(hw, wp);
     case WM_CREATE: {
         ensureGuiFonts();
         int fontH = MulDiv(9, g_dpi, 72);
@@ -1659,7 +1603,7 @@ int createMainGui(void) {
     wc.hInstance = GetModuleHandleW(NULL);
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
     wc.hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(101));
-    wc.hbrBackground = windowBgBrush();
+    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"UniExtractMain";
     if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 0;
 
