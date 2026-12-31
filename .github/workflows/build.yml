@@ -1,0 +1,45 @@
+# Continuous integration: builds the C/WinAPI program for all supported
+# platforms and uploads one artifact per architecture.
+#
+#   x86   - default build (matches the original AutoIt build, can load the
+#           32-bit helper DLLs in bin/: TrIDLib.dll, MediaInfo.dll, file.exe)
+#   x64   - 64-bit build (uses bin\x64\ helper executables)
+#   arm64 - Windows on ARM64 build (uses bin\x64\ helper executables via
+#           emulation on ARM64 Windows)
+
+name: build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure ARM64 MSVC toolchain
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: ./tools/ensure-arm64-toolchain.ps1
+      - name: Build ${{ matrix.arch }}
+        shell: pwsh
+        run: ./build.ps1 -Arch ${{ matrix.arch }} -Clean
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniExtract-${{ matrix.arch }}
+          path: build/${{ matrix.arch }}/UniExtract.exe
+          if-no-files-found: error

@@ -1,7 +1,8 @@
 # Stable update channel: triggered by version tags with or without the "v" prefix
-# (v2.1.0, 2.1.0, 2.1.0-rc1 ...). Compiles the program, publishes the update tree
-# to https://dodorz.github.io/UniExtract2/data/ and creates a GitHub release with
-# a full portable zip.
+# (v2.2.0, 2.2.0, 2.2.0-rc1 ...). Compiles the C/WinAPI program for x86, x64 and
+# arm64, publishes the x86 update tree to
+# https://dodorz.github.io/UniExtract2/data/ and creates a GitHub release with a
+# full portable zip plus the per-platform executables.
 #
 # Repo settings requirement: Pages must be configured to deploy from the 'gh-pages'
 # branch (root).
@@ -28,19 +29,48 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}" -replace '^v', ''
-          $declared = (Select-String -Path UniExtract.au3 -Pattern 'Const \$sVersion = "(.+?)"').Matches.Groups[1].Value
+          $declared = (Select-String -Path src/app.h -Pattern '#define\s+APP_VERSION\s+L"(.+?)"').Matches.Groups[1].Value
           Write-Host "tag=$tag  declared=$declared"
           if ($tag -ne $declared) {
-            throw "Tag version '$tag' does not match the version declared in UniExtract.au3 ('$declared') - bump the version or fix the tag"
+            throw "Tag version '$tag' does not match the version declared in src/app.h ('$declared') - bump the version or fix the tag"
           }
 
-      - name: Install AutoIt
+      - name: Ensure ARM64 MSVC toolchain
         shell: pwsh
-        run: choco install autoit -y --no-progress
+        run: ./tools/ensure-arm64-toolchain.ps1
+      - name: Build x86
+        shell: pwsh
+        run: ./build.ps1 -Arch x86 -Clean
+
+      - name: Build x64
+        shell: pwsh
+        run: ./build.ps1 -Arch x64 -Clean
+
+      - name: Build arm64
+        shell: pwsh
+        run: ./build.ps1 -Arch arm64 -Clean
+
+      - name: Stage platform executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ./dist | Out-Null
+          foreach ($arch in 'x86', 'x64', 'arm64') {
+            Copy-Item "build/$arch/UniExtract.exe" "dist/UniExtract-$arch.exe" -Force
+          }
+          # build-update.ps1 overlays the program exe from the repository root;
+          # the update site targets the x86 build (32-bit helper DLLs).
+          Copy-Item build/x86/UniExtract.exe ./UniExtract.exe -Force
+
+      - name: Upload platform artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniExtract-platforms
+          path: dist/UniExtract-*.exe
+          if-no-files-found: error
 
       - name: Build update tree
         shell: pwsh
-        run: ./tools/build-update.ps1 -Channel data -OutDir ./_site
+        run: ./tools/build-update.ps1 -Channel data -OutDir ./_site -SkipCompile
 
       - name: Package portable zip
         shell: pwsh
@@ -50,7 +80,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Universal Extractor 2 ${{ github.ref_name }}
-          files: UniExtract.zip
+          files: |
+            UniExtract.zip
+            dist/UniExtract-x86.exe
+            dist/UniExtract-x64.exe
+            dist/UniExtract-arm64.exe
           generate_release_notes: true
 
       - name: Deploy to gh-pages (data/)

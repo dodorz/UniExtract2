@@ -6,7 +6,7 @@
 param(
     [switch]$Clean,
     [switch]$Debug,
-    [ValidateSet('x64', 'x86')]
+    [ValidateSet('x64', 'x86', 'arm64')]
     [string]$Arch = 'x86'
 )
 
@@ -18,15 +18,14 @@ $objDir = Join-Path $buildDir 'obj'
 if ($Clean -and (Test-Path $buildDir)) { Remove-Item $buildDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $objDir | Out-Null
 
-function Find-VcVars {
+function Find-VcVarsAll {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (Test-Path $vswhere) {
-        $inst = & $vswhere -all -products * -latest -property installationPath 2>$null
-        if ($inst) {
-            $cand = Join-Path $inst 'VC\Auxiliary\Build\vcvars64.bat'
-            if ($Arch -eq 'x86') { $cand = Join-Path $inst 'VC\Auxiliary\Build\vcvars32.bat' }
-            if (Test-Path $cand) { return $cand }
-        }
+        $instances = & $vswhere -all -products * -property installationPath 2>$null
+        $inst = $instances |
+            Where-Object { Test-Path (Join-Path $_ 'VC\Auxiliary\Build\vcvarsall.bat') } |
+            Select-Object -First 1
+        if ($inst) { return (Join-Path $inst 'VC\Auxiliary\Build\vcvarsall.bat') }
     }
     $roots = @(
         "${env:ProgramFiles}\Microsoft Visual Studio",
@@ -34,14 +33,14 @@ function Find-VcVars {
     )
     foreach ($r in $roots) {
         if (-not (Test-Path $r)) { continue }
-        $found = Get-ChildItem $r -Recurse -Filter 'vcvars64.bat' -ErrorAction SilentlyContinue |
+        $found = Get-ChildItem $r -Recurse -Filter 'vcvarsall.bat' -ErrorAction SilentlyContinue |
                  Select-Object -First 1
         if ($found) { return $found.FullName }
     }
-    throw 'Could not find Visual Studio Build Tools (vcvars*.bat).'
+    throw 'Could not find Visual Studio Build Tools (vcvarsall.bat).'
 }
 
-$vcvars = Find-VcVars
+$vcvars = Find-VcVarsAll
 $srcDir = Join-Path $root 'src'
 $sources = Get-ChildItem $srcDir -Filter '*.c' | Sort-Object Name | ForEach-Object { '"' + $_.FullName + '"' }
 $rcFile = Join-Path $srcDir 'UniExtract.rc'
@@ -54,8 +53,9 @@ $linkOpt = if ($Debug) { '/DEBUG' } else { '/LTCG /OPT:REF /OPT:ICF' }
 $defs = '/DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /D_CRT_SECURE_NO_WARNINGS /DUNICODE /Zc:preprocessor'
 
 $cmd = @"
-call "$vcvars" >nul
+call "$vcvars" $Arch >nul
 if errorlevel 1 exit /b 1
+where cl.exe >nul 2>&1 || (echo MSVC toolchain for $Arch not installed & exit /b 1)
 rc.exe /nologo /fo "$resObj" "$rcFile"
 if errorlevel 1 exit /b 1
 cl.exe /nologo /utf-8 /W3 /MP /EHsc $crt $opt $defs /I"$srcDir" /Fo"$objDir\\" /Fe"$outExe" $($sources -join ' ') "$resObj" /link $linkOpt /STACK:16777216 /SUBSYSTEM:WINDOWS /OUT:"$outExe" kernel32.lib user32.lib gdi32.lib shell32.lib comctl32.lib comdlg32.lib advapi32.lib ole32.lib oleaut32.lib uuid.lib shlwapi.lib version.lib winhttp.lib crypt32.lib gdiplus.lib msimg32.lib

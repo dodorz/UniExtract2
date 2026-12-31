@@ -17,7 +17,25 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Arch x86 -Clean
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Arch x64 -Clean
 ```
 
-输出：`build\<arch>\UniExtract.exe`。
+输出：`build\<arch>\UniExtract.exe`。支持 `x86`（默认）、`x64`、`arm64` 三个目标架构；
+`arm64` 需要安装 MSVC ARM64 生成工具（`Microsoft.VisualStudio.Component.VC.Tools.ARM64`）。
+
+## GitHub CI
+
+- `.github/workflows/build.yml`：在 `master` 推送 / PR / 手动触发时以矩阵构建
+  `x86`、`x64`、`arm64`，分别上传产物 `UniExtract-x86`、`UniExtract-x64`、`UniExtract-arm64`
+  （每个产物内为对应架构的 `UniExtract.exe`）。
+- `.github/workflows/stable-release.yml`：版本 tag 触发，校验 `src/app.h` 中的
+  `APP_VERSION`，构建三平台并在 Release 中附加 `UniExtract-x86.exe`、
+  `UniExtract-x64.exe`、`UniExtract-arm64.exe` 与 x86 便携包 `UniExtract.zip`，
+  同时部署 `data/` 更新站点。
+- `.github/workflows/nightly-update.yml`：构建三平台并上传产物，部署 `nightly/` 更新站点。
+- `tools/ensure-arm64-toolchain.ps1`：检查 runner 是否具备 ARM64 MSVC 工具链，缺失时
+  自动调用 Visual Studio Installer 安装该组件。
+
+> 更新站点/便携包始终使用 **x86** 主程序（与 32 位 `bin\` 辅助 DLL 匹配）；
+> `x64` 与 `arm64` 产物可正常启动和调用 `bin\x64\` 外部工具，但无法加载 32 位的
+> TrIDLib.dll / MediaInfo.dll。
 
 > 注意：`bin\MediaInfo.dll`、`bin\TrIDLib.dll`、`bin\file\bin\file.exe` 均为 32 位二进制，
 > 因此默认构建为 **x86**。x64 版本可以编译和运行，但上述 32 位 DLL 无法加载。
