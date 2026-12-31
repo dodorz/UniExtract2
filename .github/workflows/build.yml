@@ -1,11 +1,16 @@
-# Continuous integration: builds the C/WinAPI program for all supported
-# platforms and uploads one artifact per architecture.
+# Continuous integration: builds and packages the C/WinAPI program for all
+# supported platforms, each in its own job/artifact.
 #
 #   x86   - default build (matches the original AutoIt build, can load the
 #           32-bit helper DLLs in bin/: TrIDLib.dll, MediaInfo.dll, file.exe)
 #   x64   - 64-bit build (uses bin\x64\ helper executables)
 #   arm64 - Windows on ARM64 build (uses bin\x64\ helper executables via
 #           emulation on ARM64 Windows)
+#
+# Artifacts per platform:
+#   UniExtract-<arch>-exe       raw UniExtract.exe
+#   UniExtract-<arch>-portable  portable zip (exe + bin/ + def/ + lang/ + ...)
+# The x86 job additionally runs the end-to-end extraction test suite.
 
 name: build
 
@@ -19,44 +24,12 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: build (${{ matrix.arch }})
-    runs-on: windows-latest
+  platform:
+    name: ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
         arch: [x86, x64, arm64]
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Ensure ARM64 MSVC toolchain
-        if: matrix.arch == 'arm64'
-        shell: pwsh
-        run: ./tools/ensure-arm64-toolchain.ps1
-      - name: Build ${{ matrix.arch }}
-        shell: pwsh
-        run: ./build.ps1 -Arch ${{ matrix.arch }} -Clean
-
-      - name: Cache helper binaries
-        if: matrix.arch == 'x86'
-        uses: actions/cache@v4
-        with:
-          path: bin
-          key: uniextract-helpers-${{ runner.os }}-${{ hashFiles('tools/helpers.json', 'tools/update-helpers.ps1') }}
-
-      - name: Restore helper binaries
-        if: matrix.arch == 'x86'
-        shell: pwsh
-        run: ./tools/update-helpers.ps1 -Base -Upgrade
-
-      - name: Run extraction tests
-        if: matrix.arch == 'x86'
-        shell: pwsh
-        run: ./tests/run-tests.ps1 -Exe build/x86/UniExtract.exe
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: UniExtract-${{ matrix.arch }}
-          path: build/${{ matrix.arch }}/UniExtract.exe
-          if-no-files-found: error
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      arch: ${{ matrix.arch }}

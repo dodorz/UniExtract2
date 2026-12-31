@@ -1,7 +1,7 @@
-# Nightly update channel: builds the C/WinAPI program for x86, x64 and arm64
-# from master, uploads the platform artifacts and publishes the x86 build to
-# https://dodorz.github.io/UniExtract2/nightly/ (the URL UniExtract uses when
-# 'Install beta updates' is enabled).
+# Nightly update channel: builds and packages x86, x64 and arm64 in separate
+# jobs (via the reusable build-platform workflow) from master and publishes the
+# x86 build to https://dodorz.github.io/UniExtract2/nightly/ (the URL UniExtract
+# uses when 'Install beta updates' is enabled).
 #
 # Repo settings requirement: Pages must be configured to deploy from the 'gh-pages'
 # branch (root). Both channel workflows deploy into the same branch with keep_files,
@@ -20,59 +20,34 @@ permissions:
   contents: write
 
 jobs:
-  build-and-deploy:
+  platform:
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64, arm64]
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      arch: ${{ matrix.arch }}
+
+  deploy:
+    name: deploy nightly
+    needs: [platform]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ensure ARM64 MSVC toolchain
-        shell: pwsh
-        run: ./tools/ensure-arm64-toolchain.ps1
-      - name: Build x86
-        shell: pwsh
-        run: ./build.ps1 -Arch x86 -Clean
-
-      - name: Build x64
-        shell: pwsh
-        run: ./build.ps1 -Arch x64 -Clean
-
-      - name: Build arm64
-        shell: pwsh
-        run: ./build.ps1 -Arch arm64 -Clean
-
-      - name: Stage platform executables
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path ./dist | Out-Null
-          foreach ($arch in 'x86', 'x64', 'arm64') {
-            Copy-Item "build/$arch/UniExtract.exe" "dist/UniExtract-$arch.exe" -Force
-          }
-          Copy-Item build/x86/UniExtract.exe ./UniExtract.exe -Force
-
-      - name: Upload platform artifacts
-        uses: actions/upload-artifact@v4
+      - name: Download x86 executable
+        uses: actions/download-artifact@v4
         with:
-          name: UniExtract-nightly-platforms
-          path: dist/UniExtract-*.exe
-          if-no-files-found: error
-
-      - name: Cache helper binaries
-        uses: actions/cache@v4
-        with:
-          path: bin
-          key: uniextract-helpers-${{ runner.os }}-${{ hashFiles('tools/helpers.json', 'tools/update-helpers.ps1') }}
-
-      - name: Restore helper binaries
-        shell: pwsh
-        run: ./tools/update-helpers.ps1 -Base -Upgrade
-
-      - name: Run extraction tests
-        shell: pwsh
-        run: ./tests/run-tests.ps1 -Exe build/x86/UniExtract.exe
+          name: UniExtract-x86-exe
+          path: artifacts/x86
 
       - name: Build update tree
         shell: pwsh
-        run: ./tools/build-update.ps1 -Channel nightly -OutDir ./_site -SkipCompile
+        run: |
+          Copy-Item artifacts/x86/UniExtract.exe ./UniExtract.exe -Force
+          ./tools/build-update.ps1 -Channel nightly -OutDir ./_site -SkipCompile
 
       - name: Deploy to gh-pages (nightly/)
         uses: peaceiris/actions-gh-pages@v4

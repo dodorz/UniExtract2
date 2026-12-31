@@ -1,0 +1,84 @@
+# Reusable workflow: builds and packages the C/WinAPI program for a single
+# architecture. Called by build.yml (every push/PR), stable-release.yml and
+# nightly-update.yml so each platform is built and packaged in its own job.
+#
+# Artifacts produced:
+#   UniExtract-<arch>-exe       raw UniExtract.exe
+#   UniExtract-<arch>-portable  portable zip (exe + bin/ + def/ + lang/ + ...)
+
+name: build platform
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        description: Target architecture (x86, x64 or arm64)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build & package (${{ inputs.arch }})
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure ARM64 MSVC toolchain
+        if: inputs.arch == 'arm64'
+        shell: pwsh
+        run: ./tools/ensure-arm64-toolchain.ps1
+
+      - name: Build ${{ inputs.arch }}
+        shell: pwsh
+        run: ./build.ps1 -Arch ${{ inputs.arch }} -Clean
+
+      - name: Cache helper binaries
+        id: helper-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            bin
+            UniExtractUpdater.exe
+            UniExtractUpdater_NoAdmin.exe
+            UniExtractUpdater_Elevated.exe
+          key: uniextract-helpers-${{ runner.os }}-${{ hashFiles('tools/helpers.json', 'tools/update-helpers.ps1') }}
+
+      - name: Restore helper binaries
+        if: steps.helper-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          # Restore the upstream baseline into a scratch directory so that the
+          # repository's own def/, lang/ and English.ini are not overwritten.
+          ./tools/update-helpers.ps1 -Root ./_helpers -Base -Upgrade
+          if (-not (Test-Path ./_helpers/bin)) { throw 'Helper restore failed: bin/ directory missing' }
+          New-Item -ItemType Directory -Force -Path ./bin | Out-Null
+          Copy-Item ./_helpers/bin/* ./bin -Recurse -Force
+          Get-ChildItem ./_helpers -Filter 'UniExtractUpdater*.exe' -File -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName . -Force }
+          Remove-Item ./_helpers -Recurse -Force
+
+      - name: Run extraction tests (x86)
+        if: inputs.arch == 'x86'
+        shell: pwsh
+        run: ./tests/run-tests.ps1 -Exe build/x86/UniExtract.exe
+
+      - name: Package portable (${{ inputs.arch }})
+        shell: pwsh
+        run: ./tools/package-portable.ps1 -Arch ${{ inputs.arch }} -Exe build/${{ inputs.arch }}/UniExtract.exe -OutFile dist/UniExtract-${{ inputs.arch }}.zip
+
+      - name: Upload executable (${{ inputs.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniExtract-${{ inputs.arch }}-exe
+          path: build/${{ inputs.arch }}/UniExtract.exe
+          if-no-files-found: error
+
+      - name: Upload portable package (${{ inputs.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniExtract-${{ inputs.arch }}-portable
+          path: dist/UniExtract-${{ inputs.arch }}.zip
+          if-no-files-found: error

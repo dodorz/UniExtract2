@@ -22,20 +22,27 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Arch x64 -Clean
 
 ## GitHub CI
 
-- `.github/workflows/build.yml`：在 `master` 推送 / PR / 手动触发时以矩阵构建
-  `x86`、`x64`、`arm64`，分别上传产物 `UniExtract-x86`、`UniExtract-x64`、`UniExtract-arm64`
-  （每个产物内为对应架构的 `UniExtract.exe`）。
-- `.github/workflows/stable-release.yml`：版本 tag 触发，校验 `src/app.h` 中的
-  `APP_VERSION`，构建三平台并在 Release 中附加 `UniExtract-x86.exe`、
-  `UniExtract-x64.exe`、`UniExtract-arm64.exe` 与 x86 便携包 `UniExtract.zip`，
-  同时部署 `data/` 更新站点。
-- `.github/workflows/nightly-update.yml`：构建三平台并上传产物，部署 `nightly/` 更新站点。
+- `.github/workflows/build-platform.yml`：可复用的单平台工作流（`workflow_call`）。
+  针对输入的一个架构分别执行：构建 → 恢复/缓存辅助工具 `bin/` →（x86 时）运行提取测试 →
+  调用 `tools/package-portable.ps1` 生成该架构的便携包 → 上传两个产物：
+  `UniExtract-<arch>-exe`（原始 exe）与 `UniExtract-<arch>-portable`（`UniExtract-<arch>.zip` 便携包）。
+- `.github/workflows/build.yml`：在 `master` 推送 / PR / 手动触发时以矩阵方式分别调用
+  `build-platform.yml` 构建并打包 `x86`、`x64`、`arm64`，每个平台独立任务、独立产物。
+- `.github/workflows/stable-release.yml`：版本 tag 触发，先校验 `src/app.h` 中的
+  `APP_VERSION`，再以三个独立任务分别构建打包 x86/x64/arm64；`release` 任务汇总产物，
+  在 Release 中附加 `UniExtract-x86.zip`、`UniExtract-x64.zip`、`UniExtract-arm64.zip`
+  及对应的 `UniExtract-<arch>.exe`，同时用 x86 构建部署 `data/` 更新站点。
+- `.github/workflows/nightly-update.yml`：三个独立任务分别构建打包三平台，`deploy` 任务用
+  x86 构建部署 `nightly/` 更新站点；各平台产物同样上传为独立 artifact。
+- `tools/package-portable.ps1`：将 `UniExtract.exe`、`bin/`、`def/`、`lang/`、`English.ini`、
+  `docs/`、`support/` 及更新器打包为 `dist/UniExtract-<arch>.zip`。
 - `tools/ensure-arm64-toolchain.ps1`：检查 runner 是否具备 ARM64 MSVC 工具链，缺失时
   自动调用 Visual Studio Installer 安装该组件。
 
-> 更新站点/便携包始终使用 **x86** 主程序（与 32 位 `bin\` 辅助 DLL 匹配）；
-> `x64` 与 `arm64` 产物可正常启动和调用 `bin\x64\` 外部工具，但无法加载 32 位的
-> TrIDLib.dll / MediaInfo.dll。
+> 更新站点始终使用 **x86** 主程序（与 32 位 `bin\` 辅助 DLL 匹配）；
+> `x64` 与 `arm64` 便携包可正常启动和调用 `bin\x64\` 外部工具，但无法加载 32 位的
+> TrIDLib.dll / MediaInfo.dll。辅助工具从上游基线恢复到临时目录后仅拷贝 `bin/` 与更新器，
+> 不会覆盖仓库中的 `def/`、`lang/`、`English.ini`。
 
 > 注意：`bin\MediaInfo.dll`、`bin\TrIDLib.dll`、`bin\file\bin\file.exe` 均为 32 位二进制，
 > 因此默认构建为 **x86**。x64 版本可以编译和运行，但上述 32 位 DLL 无法加载。

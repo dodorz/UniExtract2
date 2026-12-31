@@ -13,3 +13,5 @@ bin/
 
 # C/WinAPI port build output
 /build/
+/dist/
+/_helpers/

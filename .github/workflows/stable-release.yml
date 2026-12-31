@@ -1,8 +1,8 @@
 # Stable update channel: triggered by version tags with or without the "v" prefix
-# (v2.2.0, 2.2.0, 2.2.0-rc1 ...). Compiles the C/WinAPI program for x86, x64 and
-# arm64, publishes the x86 update tree to
-# https://dodorz.github.io/UniExtract2/data/ and creates a GitHub release with a
-# full portable zip plus the per-platform executables.
+# (v2.2.0, 2.2.0, 2.2.0-rc1 ...). Builds and packages x86, x64 and arm64 in
+# separate jobs (via the reusable build-platform workflow), publishes the x86
+# update tree to https://dodorz.github.io/UniExtract2/data/ and creates a GitHub
+# release with one portable zip + executable per platform.
 #
 # Repo settings requirement: Pages must be configured to deploy from the 'gh-pages'
 # branch (root).
@@ -20,7 +20,8 @@ permissions:
   pages: write
 
 jobs:
-  build-and-deploy:
+  version-check:
+    name: check version
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,67 +36,60 @@ jobs:
             throw "Tag version '$tag' does not match the version declared in src/app.h ('$declared') - bump the version or fix the tag"
           }
 
-      - name: Ensure ARM64 MSVC toolchain
-        shell: pwsh
-        run: ./tools/ensure-arm64-toolchain.ps1
-      - name: Build x86
-        shell: pwsh
-        run: ./build.ps1 -Arch x86 -Clean
+  build-x86:
+    needs: version-check
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      arch: x86
 
-      - name: Build x64
-        shell: pwsh
-        run: ./build.ps1 -Arch x64 -Clean
+  build-x64:
+    needs: version-check
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      arch: x64
 
-      - name: Build arm64
-        shell: pwsh
-        run: ./build.ps1 -Arch arm64 -Clean
+  build-arm64:
+    needs: version-check
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      arch: arm64
 
-      - name: Stage platform executables
+  release:
+    name: release & deploy
+    needs: [build-x86, build-x64, build-arm64]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Stage release files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path ./dist | Out-Null
           foreach ($arch in 'x86', 'x64', 'arm64') {
-            Copy-Item "build/$arch/UniExtract.exe" "dist/UniExtract-$arch.exe" -Force
+            Copy-Item "artifacts/UniExtract-$arch-exe/UniExtract.exe" "dist/UniExtract-$arch.exe" -Force
+            Copy-Item "artifacts/UniExtract-$arch-portable/UniExtract-$arch.zip" "dist/UniExtract-$arch.zip" -Force
           }
           # build-update.ps1 overlays the program exe from the repository root;
           # the update site targets the x86 build (32-bit helper DLLs).
-          Copy-Item build/x86/UniExtract.exe ./UniExtract.exe -Force
-
-      - name: Upload platform artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: UniExtract-platforms
-          path: dist/UniExtract-*.exe
-          if-no-files-found: error
-
-      - name: Cache helper binaries
-        uses: actions/cache@v4
-        with:
-          path: bin
-          key: uniextract-helpers-${{ runner.os }}-${{ hashFiles('tools/helpers.json', 'tools/update-helpers.ps1') }}
-
-      - name: Restore helper binaries
-        shell: pwsh
-        run: ./tools/update-helpers.ps1 -Base -Upgrade
-
-      - name: Run extraction tests
-        shell: pwsh
-        run: ./tests/run-tests.ps1 -Exe build/x86/UniExtract.exe
+          Copy-Item "artifacts/UniExtract-x86-exe/UniExtract.exe" ./UniExtract.exe -Force
 
       - name: Build update tree
         shell: pwsh
         run: ./tools/build-update.ps1 -Channel data -OutDir ./_site -SkipCompile
-
-      - name: Package portable zip
-        shell: pwsh
-        run: Compress-Archive -Path ./_site/data/* -DestinationPath ./UniExtract.zip
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           name: Universal Extractor 2 ${{ github.ref_name }}
           files: |
-            UniExtract.zip
+            dist/UniExtract-x86.zip
+            dist/UniExtract-x64.zip
+            dist/UniExtract-arm64.zip
             dist/UniExtract-x86.exe
             dist/UniExtract-x64.exe
             dist/UniExtract-arm64.exe
