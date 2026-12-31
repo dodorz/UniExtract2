@@ -4,10 +4,10 @@
 
 .DESCRIPTION
     GitHub-hosted Windows runners usually ship the ARM64 build tools with the
-    C++ workload, but not always. This script checks whether
-    `vcvarsall.bat arm64` works and, if not, installs the Visual Studio
-    component "Microsoft.VisualStudio.Component.VC.Tools.ARM64" via the
-    Visual Studio Installer.
+    C++ workload, but not always. This script checks whether `vcvarsall.bat arm64`
+    actually provides `cl.exe` and, if not, installs the Visual Studio component
+    "Microsoft.VisualStudio.Component.VC.Tools.ARM64" via the Visual Studio
+    Installer.
 #>
 $ErrorActionPreference = 'Stop'
 
@@ -21,8 +21,15 @@ $inst = $instances |
 if (-not $inst) { throw 'No Visual Studio installation with C++ build tools found.' }
 
 $vcvars = Join-Path $inst 'VC\Auxiliary\Build\vcvarsall.bat'
-cmd /c "`"$vcvars`" arm64 >nul 2>&1"
-if ($LASTEXITCODE -eq 0) {
+
+function Test-Arm64Toolchain {
+    # vcvarsall can return 0 even when the ARM64 toolset is not installed, so
+    # verify that cl.exe is actually available in the initialized environment.
+    cmd /c "call `"$vcvars`" arm64 >nul 2>&1 && where cl.exe >nul 2>&1"
+    return ($LASTEXITCODE -eq 0)
+}
+
+if (Test-Arm64Toolchain) {
     Write-Host 'ARM64 MSVC toolchain is available.'
     exit 0
 }
@@ -44,6 +51,5 @@ if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {
     throw "Visual Studio installer failed with exit code $($p.ExitCode)"
 }
 
-cmd /c "`"$vcvars`" arm64 >nul 2>&1"
-if ($LASTEXITCODE -ne 0) { throw 'ARM64 MSVC toolchain still unavailable after installation.' }
+if (-not (Test-Arm64Toolchain)) { throw 'ARM64 MSVC toolchain still unavailable after installation.' }
 Write-Host 'ARM64 MSVC toolchain installed.'

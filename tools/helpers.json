@@ -2,8 +2,8 @@
   "updated": "2026-12-29",
   "notes": "Upstream helper binary upgrades for the dodorz/UniExtract2 fork. Paths are relative to the repository root. All URLs point to official vendor sites or official GitHub release assets.",
   "base": {
-    "url": "https://update.bioruebe.com/uniextract/data/",
-    "note": "fork: baseline still comes from the ORIGINAL upstream server (the GitHub Pages site built by tools/build-update.ps1 serves this exact tree after upgrades; if the upstream server ever goes offline, switch this url to https://dodorz.github.io/UniExtract2/data/)"
+    "url": "https://dodorz.github.io/UniExtract2/data/",
+    "note": "fork: GitHub Pages site built from the upstream baseline + curated upgrades (more reliable than update.bioruebe.com, which returns intermittent 502 errors)"
   },
   "upgrades": [
     {
@@ -18,16 +18,28 @@
           "url": "https://www.7-zip.org/a/7z2606.exe",
           "kind": "7z",
           "map": [
-            { "match": "7z.exe", "to": "bin/x86/7z.exe" },
-            { "match": "7z.dll", "to": "bin/x86/7z.dll" }
+            {
+              "match": "7z.exe",
+              "to": "bin/x86/7z.exe"
+            },
+            {
+              "match": "7z.dll",
+              "to": "bin/x86/7z.dll"
+            }
           ]
         },
         {
           "url": "https://www.7-zip.org/a/7z2606-x64.exe",
           "kind": "7z",
           "map": [
-            { "match": "7z.exe", "to": "bin/x64/7z.exe" },
-            { "match": "7z.dll", "to": "bin/x64/7z.dll" }
+            {
+              "match": "7z.exe",
+              "to": "bin/x64/7z.exe"
+            },
+            {
+              "match": "7z.dll",
+              "to": "bin/x64/7z.dll"
+            }
           ]
         }
       ]
@@ -41,10 +53,20 @@
       "source": "https://www.rarlab.com/download.htm",
       "warning": "www.rarlab.com is intermittently unreachable from some networks (e.g. CN); if the download fails, keep the baseline UnRAR and retry later. The script falls back to curl.exe automatically.",
       "artifacts": [
-        { "url": "https://www.rarlab.com/rar/unrarw64.exe", "kind": "7z", "map": [
-          { "match": "UnRAR.exe", "to": "bin/x86/UnRAR.exe" },
-          { "match": "UnRAR.exe", "to": "bin/x64/UnRAR.exe" }
-        ] }
+        {
+          "url": "https://www.rarlab.com/rar/unrarw64.exe",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "UnRAR.exe",
+              "to": "bin/x86/UnRAR.exe"
+            },
+            {
+              "match": "UnRAR.exe",
+              "to": "bin/x64/UnRAR.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -56,11 +78,25 @@
       "source": "https://mark0.net/soft-trid-e.html",
       "warning": "trid_win64.zip now ships an Inno Setup installer containing a PyInstaller-built trid.exe plus its Python runtime; the installer is silently unpacked and the whole payload goes to bin/trid/. In v2.48 the -v switch means 'version' (was 'verbose'); use -e for extended info. Requires bin/trid/ to stay intact.",
       "artifacts": [
-        { "url": "https://mark0.net/download/triddefs.zip", "kind": "7z", "map": [
-          { "match": "triddefs.trd", "to": "bin/triddefs.trd" },
-          { "match": "triddefs.trd", "to": "bin/trid/triddefs.trd" }
-        ] },
-        { "url": "https://mark0.net/download/trid_win64.zip", "kind": "inno", "to": "bin/trid" }
+        {
+          "url": "https://mark0.net/download/triddefs.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "triddefs.trd",
+              "to": "bin/triddefs.trd"
+            },
+            {
+              "match": "triddefs.trd",
+              "to": "bin/trid/triddefs.trd"
+            }
+          ]
+        },
+        {
+          "url": "https://mark0.net/download/trid_win64.zip",
+          "kind": "inno",
+          "to": "bin/trid"
+        }
       ]
     },
     {
@@ -72,9 +108,16 @@
       "source": "https://mediaarea.net/en/MediaInfo/Download/Windows",
       "warning": "UniExtract is a 32-bit application; the i386 build is required (the x64 DLL will not load).",
       "artifacts": [
-        { "url": "https://mediaarea.net/download/binary/libmediainfo0/26.12/MediaInfo_DLL_26.12_Windows_i386_WithoutInstaller.7z", "kind": "7z", "map": [
-          { "match": "MediaInfo.dll", "to": "bin/MediaInfo.dll" }
-        ] }
+        {
+          "url": "https://mediaarea.net/download/binary/libmediainfo0/26.12/MediaInfo_DLL_26.12_Windows_i386_WithoutInstaller.7z",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "MediaInfo.dll",
+              "to": "bin/MediaInfo.dll"
+            }
+          ]
+        }
       ]
     },
     {
@@ -85,9 +128,16 @@
       "license": "Public Domain",
       "source": "https://www.sqlite.org/download.html",
       "artifacts": [
-        { "url": "https://www.sqlite.org/2026/sqlite-tools-win-x64-3550000.zip", "kind": "7z", "map": [
-          { "match": "sqlite3.exe", "to": "bin/sqlite3.exe" }
-        ] }
+        {
+          "url": "https://www.sqlite.org/2026/sqlite-tools-win-x64-3550000.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "sqlite3.exe",
+              "to": "bin/sqlite3.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -98,12 +148,28 @@
       "license": "GNU GPL v2/v3",
       "source": "https://www.xpdfreader.com/download.html",
       "artifacts": [
-        { "url": "https://dl.xpdfreader.com/xpdf-tools-win-4.06.zip", "kind": "7z", "map": [
-          { "match": "pdfdetach.exe", "to": "bin/pdfdetach.exe" },
-          { "match": "pdftohtml.exe", "to": "bin/pdftohtml.exe" },
-          { "match": "pdftopng.exe", "to": "bin/pdftopng.exe" },
-          { "match": "pdftotext.exe", "to": "bin/pdftotext.exe" }
-        ] }
+        {
+          "url": "https://dl.xpdfreader.com/xpdf-tools-win-4.06.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "pdfdetach.exe",
+              "to": "bin/pdfdetach.exe"
+            },
+            {
+              "match": "pdftohtml.exe",
+              "to": "bin/pdftohtml.exe"
+            },
+            {
+              "match": "pdftopng.exe",
+              "to": "bin/pdftopng.exe"
+            },
+            {
+              "match": "pdftotext.exe",
+              "to": "bin/pdftotext.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -114,9 +180,16 @@
       "license": "modified GNU GPL v2+",
       "source": "https://github.com/upx/upx/releases",
       "artifacts": [
-        { "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip", "kind": "7z", "map": [
-          { "match": "upx.exe", "to": "bin/upx.exe" }
-        ] }
+        {
+          "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "upx.exe",
+              "to": "bin/upx.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -128,16 +201,44 @@
       "source": "https://github.com/activescott/lessmsi/releases",
       "warning": "Major version jump; verify 'lessmsi x' / 'lessmsi l' CLI compatibility before production use.",
       "artifacts": [
-        { "url": "https://github.com/activescott/lessmsi/releases/download/v2.12.15/lessmsi-v2.12.15.zip", "kind": "7z", "map": [
-          { "match": "lessmsi.exe", "to": "bin/lessmsi/lessmsi.exe" },
-          { "match": "lessmsi.exe.config", "to": "bin/lessmsi/lessmsi.exe.config" },
-          { "match": "lessmsi.core.dll", "to": "bin/lessmsi/lessmsi.core.dll" },
-          { "match": "LessIO.dll", "to": "bin/lessmsi/LessIO.dll" },
-          { "match": "libmspackn.dll", "to": "bin/lessmsi/libmspackn.dll" },
-          { "match": "mspack.dll", "to": "bin/lessmsi/mspack.dll" },
-          { "match": "wix.dll", "to": "bin/lessmsi/wix.dll" },
-          { "match": "wixcab.dll", "to": "bin/lessmsi/wixcab.dll" }
-        ] }
+        {
+          "url": "https://github.com/activescott/lessmsi/releases/download/v2.12.15/lessmsi-v2.12.15.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "lessmsi.exe",
+              "to": "bin/lessmsi/lessmsi.exe"
+            },
+            {
+              "match": "lessmsi.exe.config",
+              "to": "bin/lessmsi/lessmsi.exe.config"
+            },
+            {
+              "match": "lessmsi.core.dll",
+              "to": "bin/lessmsi/lessmsi.core.dll"
+            },
+            {
+              "match": "LessIO.dll",
+              "to": "bin/lessmsi/LessIO.dll"
+            },
+            {
+              "match": "libmspackn.dll",
+              "to": "bin/lessmsi/libmspackn.dll"
+            },
+            {
+              "match": "mspack.dll",
+              "to": "bin/lessmsi/mspack.dll"
+            },
+            {
+              "match": "wix.dll",
+              "to": "bin/lessmsi/wix.dll"
+            },
+            {
+              "match": "wixcab.dll",
+              "to": "bin/lessmsi/wixcab.dll"
+            }
+          ]
+        }
       ]
     },
     {
@@ -148,9 +249,16 @@
       "license": "zlib",
       "source": "https://github.com/dscharrer/innoextract/releases",
       "artifacts": [
-        { "url": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-windows.zip", "kind": "7z", "map": [
-          { "match": "innoextract.exe", "to": "bin/innoextract.exe" }
-        ] }
+        {
+          "url": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-windows.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "innoextract.exe",
+              "to": "bin/innoextract.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -161,9 +269,16 @@
       "license": "MIT",
       "source": "https://github.com/twogood/unshield/releases",
       "artifacts": [
-        { "url": "https://github.com/twogood/unshield/releases/download/1.7.0/unshield-1.7.0-windows-x64.zip", "kind": "7z", "map": [
-          { "match": "unshield.exe", "to": "bin/unshield.exe" }
-        ] }
+        {
+          "url": "https://github.com/twogood/unshield/releases/download/1.7.0/unshield-1.7.0-windows-x64.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "unshield.exe",
+              "to": "bin/unshield.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -174,9 +289,16 @@
       "license": "GNU GPL v3",
       "source": "https://github.com/AlexxEG/BSA_Browser/releases",
       "artifacts": [
-        { "url": "https://github.com/AlexxEG/BSA_Browser/releases/download/v1.13.1/BSA.Browser.Portable.7z", "kind": "7z", "map": [
-          { "match": "bsab.exe", "to": "bin/bsab.exe" }
-        ] }
+        {
+          "url": "https://github.com/AlexxEG/BSA_Browser/releases/download/v1.13.1/BSA.Browser.Portable.7z",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "bsab.exe",
+              "to": "bin/bsab.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -187,9 +309,16 @@
       "license": "GNU LGPL v3",
       "source": "https://github.com/Orvid/Champollion/releases",
       "artifacts": [
-        { "url": "https://github.com/Orvid/Champollion/releases/download/v1.3.2/Champollion.v1.3.2.zip", "kind": "7z", "map": [
-          { "match": "Champollion.exe", "to": "bin/Champollion.exe" }
-        ] }
+        {
+          "url": "https://github.com/Orvid/Champollion/releases/download/v1.3.2/Champollion.v1.3.2.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "Champollion.exe",
+              "to": "bin/Champollion.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -200,9 +329,16 @@
       "license": "GNU LGPL",
       "source": "https://github.com/thurask/Qt-Linguist/releases",
       "artifacts": [
-        { "url": "https://github.com/thurask/Qt-Linguist/releases/download/20261123/linguist_6.12.1.zip", "kind": "7z", "map": [
-          { "match": "lconvert.exe", "to": "bin/lconvert.exe" }
-        ] }
+        {
+          "url": "https://github.com/thurask/Qt-Linguist/releases/download/20261123/linguist_6.12.1.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "lconvert.exe",
+              "to": "bin/lconvert.exe"
+            }
+          ]
+        }
       ]
     },
     {
@@ -213,10 +349,20 @@
       "license": "Freeware*",
       "source": "https://www.tc4shell.com/en/7zip/asar/",
       "artifacts": [
-        { "url": "https://www.tc4shell.com/binary/Asar.zip", "kind": "7z", "map": [
-          { "match": "Asar.32.dll", "to": "bin/x86/Formats/Asar.32.dll" },
-          { "match": "Asar.64.dll", "to": "bin/x64/Formats/Asar.64.dll" }
-        ] }
+        {
+          "url": "https://www.tc4shell.com/binary/Asar.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "Asar.32.dll",
+              "to": "bin/x86/Formats/Asar.32.dll"
+            },
+            {
+              "match": "Asar.64.dll",
+              "to": "bin/x64/Formats/Asar.64.dll"
+            }
+          ]
+        }
       ]
     },
     {
@@ -227,10 +373,20 @@
       "license": "Freeware*",
       "source": "https://www.tc4shell.com/en/7zip/edecoder/",
       "artifacts": [
-        { "url": "https://www.tc4shell.com/binary/eDecoder.zip", "kind": "7z", "map": [
-          { "match": "eDecoder.32.dll", "to": "bin/x86/Formats/eDecoder.32.dll" },
-          { "match": "eDecoder.64.dll", "to": "bin/x64/Formats/eDecoder.64.dll" }
-        ] }
+        {
+          "url": "https://www.tc4shell.com/binary/eDecoder.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "eDecoder.32.dll",
+              "to": "bin/x86/Formats/eDecoder.32.dll"
+            },
+            {
+              "match": "eDecoder.64.dll",
+              "to": "bin/x64/Formats/eDecoder.64.dll"
+            }
+          ]
+        }
       ]
     },
     {
@@ -241,10 +397,20 @@
       "license": "Freeware*",
       "source": "https://www.tc4shell.com/en/7zip/iso7z/",
       "artifacts": [
-        { "url": "https://www.tc4shell.com/binary/Iso7z.zip", "kind": "7z", "map": [
-          { "match": "Iso7z.32.dll", "to": "bin/x86/Formats/Iso7z.32.dll" },
-          { "match": "Iso7z.64.dll", "to": "bin/x64/Formats/Iso7z.64.dll" }
-        ] }
+        {
+          "url": "https://www.tc4shell.com/binary/Iso7z.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "Iso7z.32.dll",
+              "to": "bin/x86/Formats/Iso7z.32.dll"
+            },
+            {
+              "match": "Iso7z.64.dll",
+              "to": "bin/x64/Formats/Iso7z.64.dll"
+            }
+          ]
+        }
       ]
     },
     {
@@ -255,10 +421,20 @@
       "license": "Freeware*",
       "source": "https://www.tc4shell.com/en/7zip/py7z/",
       "artifacts": [
-        { "url": "https://www.tc4shell.com/binary/Py7z.zip", "kind": "7z", "map": [
-          { "match": "Py7z.32.dll", "to": "bin/x86/Formats/Py7z.32.dll" },
-          { "match": "Py7z.64.dll", "to": "bin/x64/Formats/Py7z.64.dll" }
-        ] }
+        {
+          "url": "https://www.tc4shell.com/binary/Py7z.zip",
+          "kind": "7z",
+          "map": [
+            {
+              "match": "Py7z.32.dll",
+              "to": "bin/x86/Formats/Py7z.32.dll"
+            },
+            {
+              "match": "Py7z.64.dll",
+              "to": "bin/x64/Formats/Py7z.64.dll"
+            }
+          ]
+        }
       ]
     }
   ]
